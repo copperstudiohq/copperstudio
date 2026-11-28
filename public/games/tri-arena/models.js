@@ -13,6 +13,8 @@ import { MINER_BOT_TYPE, createMinerBot, animateMinerBot } from './miner-bot.js'
 import { COPPER_SPIDER_DRONE_TYPE, createCopperSpiderDrone, animateCopperSpiderDrone } from './copper-spider-drone.js';
 import { COPPER_MINE_WALKER_TYPE, createCopperMineWalker, animateCopperMineWalker } from './copper-mine-walker.js';
 import { createMechSpiderTankUltra, animateMechSpiderTankUltra } from './mech-spider-tank-ultra.js';
+import { COPPER_HILLS_ENEMY_TYPES, createCopperHillsEnemy, animateCopperHillsEnemy } from './copper-hills-models.js';
+import { GIANT_COPPER_HOUND_TYPE, createGiantCopperHound, animateGiantCopperHound } from './giant-copper-hound.js';
 
 const cube = new THREE.BoxGeometry(1, 1, 1);
 const up = new THREE.Vector3(0, 1, 0);
@@ -39,7 +41,8 @@ materials.energy = new THREE.MeshStandardMaterial({ color: '#fff4b0', emissive: 
 materials.visor = new THREE.MeshStandardMaterial({ color: '#b9fbff', emissive: '#26d9ef', emissiveIntensity: .65 });
 for (const [name, color] of Object.entries({ humanSkin: '#d9a07a', humanSkinShade: '#b97858',
   humanHair: '#34251e', humanLeather: '#60402c', humanLeatherLight: '#8a5d3c',
-  humanCloth: '#247e78', humanClothDark: '#225753', humanEyeWhite: '#f0e5d2', humanEye: '#263c36', humanMouth: '#8b4d42' })) {
+  humanCloth: '#247e78', humanClothDark: '#225753', humanEyeWhite: '#f0e5d2', humanEye: '#263c36', humanMouth: '#8b4d42',
+  hoodCloth: '#222a30', hoodTrim: '#3c484c', hoodShadow: '#0c1117' })) {
   materials[name] = new THREE.MeshStandardMaterial({ color, roughness: .88, metalness: 0, flatShading: true });
 }
 
@@ -55,7 +58,7 @@ function block(parent, name, color, position, size) {
   part.userData.anatomicalPart = /eye|iris|pupil|glint/i.test(name) ? 'eye'
     : /tentacle/i.test(name) ? 'tentacle'
       : /leg|knee|foot|boot|shin/i.test(name) ? 'leg'
-        : /head|helmet|horn|visor/i.test(name) ? 'head'
+        : /head|helmet|hood|horn|visor/i.test(name) ? 'head'
           : /arm|hand|claw|elbow|shoulder|gauntlet/i.test(name) ? 'arm' : 'body';
   const feature = /eye-glint/.test(name) ? 'glint' : /eye-pupil/.test(name) ? 'pupil'
     : /eye-iris/.test(name) ? 'iris' : /eye-white/.test(name) ? 'sclera' : /eye-lid/.test(name) ? 'lid' : null;
@@ -122,7 +125,7 @@ function eye(parent, x, y, z, scale = 1, shape = 'ling') {
   return socket;
 }
 
-/** A human swordsman in an open copper helmet, facing local +Z at ground Y=0. */
+/** A human swordsman with an opaque cloth hood over copper armour, facing local +Z. */
 export function createPlayer() {
   const root = new THREE.Group();
   root.name = 'human-copper-swordsman';
@@ -152,6 +155,18 @@ export function createPlayer() {
   }
   block(head, 'human-nose', 'humanSkinShade', [0, -.025, .25], [.085, .13, .085]);
   block(head, 'human-mouth', 'humanMouth', [0, -.15, .218], [.14, .028, .024]);
+  // Keep the underlying human/helmet rig while an opaque fabric shell covers it.
+  const hood = joint(head, 'human-cloth-hood', 0, 0, 0);
+  block(hood, 'hood-crown', 'hoodCloth', [0, .4, -.02], [.76, .18, .76]);
+  block(hood, 'hood-brow-fold', 'hoodCloth', [0, .315, .31], [.76, .14, .2]);
+  block(hood, 'hood-back', 'hoodCloth', [0, .015, -.345], [.72, .7, .14]);
+  block(hood, 'hood-face-cover', 'hoodShadow', [0, -.015, .34], [.6, .65, .12]);
+  block(hood, 'hood-neck-cowl', 'hoodCloth', [0, -.28, 0], [.78, .34, .76]);
+  for (const side of [-1, 1]) {
+    block(hood, 'hood-side', 'hoodCloth', [side * .345, .05, -.035], [.14, .7, .68]);
+    block(hood, 'hood-front-fold', 'hoodCloth', [side * .343, .015, .3], [.12, .76, .24]);
+    block(hood, 'hood-stitched-trim', 'hoodTrim', [side * .267, -.005, .409], [.035, .56, .025]);
+  }
   const legs = [-1, 1].map(side => {
     const leg = joint(body, side < 0 ? 'left-leg' : 'right-leg', side * .21, .88, 0);
     block(leg, 'trouser-thigh', 'humanClothDark', [0, -.1, 0], [.24, .31, .26]);
@@ -179,7 +194,7 @@ export function createPlayer() {
   block(sword, 'energy-blade', 'energy', [.035, .96, .04], [.17, 1.4, .085]);
   block(sword, 'energy-tip', 'energy', [.035, 1.71, .04], [.10, .16, .075]);
   arms[1].rotation.x = -.55;
-  root.userData = { type: 'player', human: true, body, head, eye: eyes, baseBodyY: 0, leftLeg: legs[0], rightLeg: legs[1],
+  root.userData = { type: 'player', human: true, body, head, hood, eye: eyes, baseBodyY: 0, leftLeg: legs[0], rightLeg: legs[1],
     leftArm: arms[0], rightArm: arms[1], swordArm: arms[1], sword, limbs: [...legs, ...arms] };
   return root;
 }
@@ -336,6 +351,8 @@ function createGardener() {
 
 /** @param {string} type @returns {THREE.Group} */
 export function createCreature(type) {
+  if (type === GIANT_COPPER_HOUND_TYPE) return createGiantCopperHound();
+  if (COPPER_HILLS_ENEMY_TYPES.includes(type)) return createCopperHillsEnemy(type);
   if (type === 'mech-spider-tank-ultra') return createMechSpiderTankUltra();
   if (type === COPPER_MINE_WALKER_TYPE) return createCopperMineWalker();
   if (type === COPPER_SPIDER_DRONE_TYPE) return createCopperSpiderDrone();
@@ -364,6 +381,8 @@ export function createCreature(type) {
 /** Animate only local model joints. The caller owns root position and heading. */
 export function animateModel(group, time, speed = 0, phase = 'chase', motion = {}) {
   const data = group.userData;
+  if (data.giantCopperHound) return animateGiantCopperHound(group, time, speed, phase, motion);
+  if (data.hillsEnemy) return animateCopperHillsEnemy(group, time, speed, phase, motion);
   if (data.ultra) return animateMechSpiderTankUltra(group, time, speed, phase, motion);
   if (data.mineWalker) return animateCopperMineWalker(group, time, speed, phase, motion);
   if (data.spiderDrone) return animateCopperSpiderDrone(group, time, speed, phase, motion);

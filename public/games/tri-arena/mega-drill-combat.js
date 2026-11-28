@@ -12,6 +12,9 @@ export const COPPER_MEGA_DRILL = Object.freeze({ id: 'copper-mega-drill', name: 
   unlockWave: 30, footprint: Object.freeze({ halfX: LAYOUT.width / 2, halfZ: LAYOUT.tipZ,
     hullMinZ: LAYOUT.rearZ, hullMaxZ: LAYOUT.hullFrontZ }), attacks: Object.freeze(['drill', 'fabricate']) });
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+export const MEGA_DRILL_ROBOT_INTERVAL = 40;
+const FABRICATION_SECONDS = 1.5;
+const TIMER_EPSILON = 1e-8;
 const pristine = (owner, id) => {
   const part = owner.structureState?.[id];
   return !part || part.total > 0 && part.remaining === part.total;
@@ -20,7 +23,8 @@ const pristine = (owner, id) => {
 export function initializeMegaDrill(enemy, arenaBounds = ARENA_BOUNDS) {
   Object.assign(enemy, { angle: 0, hp: COPPER_MEGA_DRILL.hp, maxHp: COPPER_MEGA_DRILL.hp,
     repairMaxHp: COPPER_MEGA_DRILL.hp, reactorsDestroyed: [false, false, false, false],
-    factoryCooldowns: [6, 8], fabricationTime: [0, 0], fabricating: [false, false], fabricated: 0,
+    factoryCooldown: MEGA_DRILL_ROBOT_INTERVAL, nextFactoryRoom: 0,
+    fabricationTime: [0, 0], fabricating: [false, false], fabricated: 0,
     droneCooldown: 7, dronesSpawned: 0, drillSpinning: true, wormDistance: 0,
     megaCrewSpawned: [false, false], megaCrewIds: [null, null] });
   clampPosition(enemy, arenaBounds);
@@ -120,6 +124,33 @@ export function megaDrillReactorDamage(enemy) {
   return damage;
 }
 
+/** Both rooms share one output deadline; blocked production never earns a burst. */
+function updateFabricators(game, enemy, dt, robotTypes) {
+  enemy.factoryCooldown = Math.max(0, enemy.factoryCooldown - dt);
+  for (let room = 0; room < 2; room++) {
+    if (game.isPractice() || !pristine(enemy, LAYOUT.fabricatorIds[room])) {
+      enemy.fabricating[room] = false; enemy.fabricationTime[room] = 0;
+    }
+  }
+  if (game.isPractice()) return;
+  const activeRoom = enemy.fabricating.findIndex(Boolean);
+  if (activeRoom >= 0) {
+    enemy.fabricationTime[activeRoom] = Math.max(0, enemy.fabricationTime[activeRoom] - dt);
+    if (enemy.fabricationTime[activeRoom] <= TIMER_EPSILON && enemy.factoryCooldown <= TIMER_EPSILON) {
+      enemy.fabricating[activeRoom] = false; enemy.fabricationTime[activeRoom] = 0;
+      if (fabricateMegaDrillRobot(game, enemy, activeRoom, robotTypes)) {
+        enemy.factoryCooldown = MEGA_DRILL_ROBOT_INTERVAL;
+        enemy.nextFactoryRoom = 1 - activeRoom;
+      }
+    }
+  } else if (enemy.factoryCooldown <= FABRICATION_SECONDS + TIMER_EPSILON && game.availableActorSlots(enemy) > 0) {
+    const room = [enemy.nextFactoryRoom, 1 - enemy.nextFactoryRoom].find(index => pristine(enemy, LAYOUT.fabricatorIds[index]));
+    if (room !== undefined) {
+      enemy.fabricating[room] = true; enemy.fabricationTime[room] = FABRICATION_SECONDS;
+    }
+  }
+}
+
 export function updateMegaDrill(game, enemy, dt, robotTypes) {
   clampPosition(enemy, game.arenaBounds); enemy.impulseX = enemy.impulseZ = 0; enemy.bossClock += dt;
   spawnMegaDrillCrew(game, enemy);
@@ -143,20 +174,7 @@ export function updateMegaDrill(game, enemy, dt, robotTypes) {
     enemy.phase = 'windup'; enemy.phaseTime = COPPER_MEGA_DRILL.windup; enemy.attackName = 'drill';
     game.emit('bossattack', enemy, { id: enemy.id, enemyType: enemy.type, attackName: 'drill', targetX: tip.x, targetZ: tip.z, radius: 2.7 });
   }
-  for (let room = 0; room < 2; room++) {
-    enemy.factoryCooldowns[room] = Math.max(0, enemy.factoryCooldowns[room] - dt);
-    if (game.isPractice() || !pristine(enemy, LAYOUT.fabricatorIds[room])) {
-      enemy.fabricating[room] = false; enemy.fabricationTime[room] = 0; continue;
-    }
-    if (enemy.fabricating[room]) {
-      enemy.fabricationTime[room] = Math.max(0, enemy.fabricationTime[room] - dt);
-      if (enemy.fabricationTime[room] === 0) {
-        enemy.fabricating[room] = false; fabricateMegaDrillRobot(game, enemy, room, robotTypes);
-      }
-    } else if (enemy.factoryCooldowns[room] === 0 && game.availableActorSlots(enemy) > 0) {
-      enemy.fabricating[room] = true; enemy.fabricationTime[room] = 1.5; enemy.factoryCooldowns[room] = 10;
-    }
-  }
+  updateFabricators(game, enemy, dt, robotTypes);
   enemy.droneCooldown = Math.max(0, enemy.droneCooldown - dt);
   if (!game.isPractice() && enemy.droneCooldown === 0) { spawnMegaDrillDrone(game, enemy); enemy.droneCooldown = 8; }
 }

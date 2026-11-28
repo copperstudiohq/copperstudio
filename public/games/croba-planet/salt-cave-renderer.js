@@ -4,7 +4,7 @@ import {SaltCaveSeepRenderer} from './salt-cave-seep-renderer.js';
 import {SALT_CAVE_SEEPS} from './salt-cave-seeps.js';
 import {buildShellFieldTexturePixels,createShellFieldNormalTexture} from './shell-field-texture.js';
 import * as THREE from './vendor/three.module.js';
-import {SALT_CAVE,SALT_CAVE_SHAFT,SALT_CAVE_HALLS,saltCaveStation,saltCaveSection} from './salt-cave.js';
+import {SALT_CAVE_BOUNDS,SALT_CAVE_SHAFT,SALT_CAVE_HALLS,saltCaveStation,saltCaveSection} from './salt-cave.js';
 import {createSaltCaveGeometry} from './salt-cave-geometry.js';
 import {createSaltCaveDetailsGeometry} from './salt-cave-details.js';
 import {getSulfuricGround} from './sulfuric-biome.js';
@@ -88,12 +88,12 @@ export class SaltCaveRenderer{
    const side=i<9?-1:1,y=-11308-(i%9)*17+Math.sin(i*2.2)*7;
    cube(5150+side*118,y,.34+(i%4)*.10,i,1.45,'wall',38+(i%3)*85);
   }
-  for(const hall of SALT_CAVE_HALLS)for(let i=1;i<hall.length;i++){
+  for(const [hallIndex,hall] of SALT_CAVE_HALLS.entries())for(let i=1;i<hall.length;i++){
    const a=hall[i-1],b=hall[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/length,ny=(b[0]-a[0])/length;
    for(let j=0;j<5;j++){
     const t=(j+.25)/5,side=j%2?1:-1,x=a[0]+(b[0]-a[0])*t+nx*side*125,y=a[1]+(b[1]-a[1])*t+ny*side*125,q=saltCaveSection(x,y);
     if(!q||q.clearance<8)continue;
-    for(let k=0;k<5;k++)cube(x+Math.sin(k+j)*20,y+Math.cos(k*2)*18,.35+(j%3)*.28+k*.1,j*.16+k*.08,1.4+(k%3)*.6);
+    for(let k=0;k<(hallIndex<3?5:4);k++)cube(x+Math.sin(k+j)*20,y+Math.cos(k*2)*18,.35+(j%3)*.28+k*.1,j*.16+k*.08,1.4+(k%3)*.6);
    }
   }
   this.crystals=new THREE.InstancedMesh(this.geometries[2],crystal,poses.length);this.crystals.name='salt-halite-cubic-crystal-clusters';
@@ -119,7 +119,8 @@ export class SaltCaveRenderer{
   this.time.value=reducedMotion?0:time;
   this.seeps.update(time,reducedMotion);
   this.barnacles.update(time,reducedMotion);
-  this.group.visible=Math.abs(camera.x*25-5200)<2400&&camera.z*25<SALT_CAVE.mouthY+2000&&camera.z*25>SALT_CAVE.endY-1600;
+  const x=camera.x*25,y=camera.z*25;
+  this.group.visible=x>SALT_CAVE_BOUNDS.minX-1600&&x<SALT_CAVE_BOUNDS.maxX+1600&&y<SALT_CAVE_BOUNDS.maxY+2000&&y>SALT_CAVE_BOUNDS.minY-1600;
  }
  dispose(){
   if(this.disposed)return;this.disposed=true;this.barnacles.dispose();this.seeps.dispose();this.instances.forEach(mesh=>mesh.dispose());this.textures.forEach(t=>t.dispose());this.geometries.forEach(g=>g.dispose());this.materials.forEach(m=>m.dispose());this.group.removeFromParent();this.group.clear();

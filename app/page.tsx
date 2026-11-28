@@ -2,15 +2,17 @@ import { CloudRain, Gamepad2, Layers, Orbit, Pickaxe, Snowflake, Swords, Trees }
 import QuartzWordmark from "@/components/quartz-wordmark";
 import VisitCounter from "@/components/visit-counter";
 import OctoNoseChat from "@/components/octo-nose-chat";
-import TrailerShowcase from "@/components/trailer-showcase";
+import SiteHeader from "@/components/site-header";
 import MosswakeTrailer from "@/components/mosswake-trailer";
+import TrailerPlayer from "@/components/trailer-player";
+import { trailers } from "@/lib/trailers";
 
 const games = [
   {
     number: "01", shortName: "Croba Planet", name: "Croba Planet", label: "Beyond the familiar", genre: "Alien exploration",
     description: [
       "Your spaceship lies broken on an alien glacier, and the only way to understand this world is to step outside. Cross windblown ice islands, swim beneath their spiked undersides, and follow blue coral and glowing plants into a deep cobalt ocean. Beyond the frozen coast, the Violet Spruce Forest offers a completely different landscape to explore.",
-      "This is a first-person expedition built around curiosity and survival. Watch your suit’s warmth and integrity, plan each dive around your oxygen, and use your map to learn the way back. Sunrise, sunset and moonlight change the ocean and landscape, with the time of day preserved in your expedition save. Explore Jellyfish Spires, a deep volcanic basin of fractured stone, glowing jellies and blue-and-plum marine gardens, or swim through an overgrown alien submarine. Climb the orange coastal ledges from the waterline to a crest lookout. Young Crobonic Squid share the water with armored wildlife, while giant hunters make some discoveries more dangerous than others. Compact phone controls leave more room to see the world.",
+      "This is a first-person expedition built around curiosity and survival. Watch your suit’s warmth and integrity, plan each dive around your oxygen, and use your map to learn the way back. Sunrise, sunset and moonlight change the ocean and landscape, with the time of day preserved in your expedition save. Explore Jellyfish Spires, a deep volcanic basin of fractured stone, glowing jellies and blue-and-plum marine gardens, or swim through an overgrown alien submarine. Climb the orange coastal ledges from the waterline to a crest lookout. Young Crobonic Squid share the water with armored wildlife, Cliffwing families cross the skies, and the Crobon Whale sometimes visits the Blue Ocean. Occasional snowstorms change the frozen landscape; head west to explore Sulfuric Land and the expanded Salt Cave. Compact phone controls leave more room to see the world.",
     ],
     highlights: [
       { title: "Go deeper", text: "Dive through the blue ocean into the 154-metre Jellyfish Spires basin, with a lamp to light the rocks and drifting jellies." },
@@ -64,11 +66,11 @@ const games = [
     number: "04", shortName: "Rain Arena", name: "Rain Arena of Copper", label: "Aim. Cut. Survive.", genre: "Voxel arena combat",
     description: [
       "Step into the Tri Bonefields, where infected pink ground stretches between scattered bones, giant teeth, and watching eyes. This first-person voxel sword fighter brings the Tri creatures from Rain & Copper into an arena built for close combat. Aim your blade at an enemy’s body and choose horizontal or vertical cuts, then block, dash, or kick to make room for your next strike.",
-      "Choose Endless Waves for upgrades between fights, Survival for continuous danger, Practice to learn an opponent, or War Mode to build red and blue armies. Fight in the Tri Bonefields, the copper Colosseum, or the Drill Mine, with creatures and machines drawn from Rain & Copper. Join a War battle with the Player unit or watch your armies fight. Your best wave and score are saved in this browser.",
+      "Choose a two-chapter, twelve-fight Story, Endless Waves for upgrades between fights, Survival for continuous danger, Practice to learn an opponent, or War Mode to build red and blue armies. Fight in the Tri Bonefields, the copper Colosseum, the Drill Mine or Copper Hills. Watch a steam train cross the hills, face conductors that rally their allies, and explore the giant drill hound’s walkable interior. Join a War battle with the Player unit or watch your armies fight. Your best wave and score are saved in this browser.",
     ],
     highlights: [
       { title: "Cut where you aim", text: "Place your strikes on an enemy’s body and switch between horizontal and vertical sword cuts." },
-      { title: "Choose your battle", text: "Clear waves, survive continuous attacks, practise an opponent, or build two armies in War Mode." },
+      { title: "Choose your battle", text: "Follow the Story, clear waves, survive continuous attacks, practise an opponent, or build two armies in War Mode." },
       { title: "Face the bosses", text: "Meet rotating bosses in the Bonefields and copper machines in the Colosseum and Drill Mine." },
     ],
     image: "/images/tri-arena-right-hand.webp",
@@ -76,13 +78,13 @@ const games = [
     imageWidth: 1672, imageHeight: 941,
     caption: "RAIN ARENA OF COPPER / CONCEPT ART",
     href: "/games/tri-arena/", color: "arena",
-    features: ["Combat", "Four modes", "Bosses"], Icon: Swords,
+    features: ["Combat", "Five modes", "Bosses"], Icon: Swords,
   },
   {
     number: "05", shortName: "Mosswake Creek", name: "Rain & Copper: Mosswake Creek", label: "Build. Break. Make it rain.", genre: "2D sandbox & creek defense",
     description: [
       "Return to Mosswake’s birch-lined pond, with its copper-roofed hut, dock, and wandering ducks. Paint falling copper and sand, pour flowing water, build basalt dams, and chip the landscape apart pixel by pixel. Explore fifteen connected areas with grassy banks and stretches of paved road, change the rain, and place rows of connected houses in normal and Tri variants.",
-      "Enter Creek Watch as a faceless figure in a copper robe. Hire archers and hammer-carrying builders at the tents: guards gather and deliver copper, while your builder orders keep repairing and upgrading existing walls at the normal prices. Turn reinforced walls into 200-copper towers with raised archer platforms. Arrows arc under gravity, and moving targets can dodge them. Chop tall birches and sell the wood at the bridge market. Survive endless raids, including infectious Tri Flyers from night 40 and Ichor Sprayers from both sides. Opus and Flyers can hurt you and knock copper loose. Upgrade your blue campfire to a tent for 7 copper, then spend 100 copper on the signal tower and its wooden dining room with four usable chairs. Named saves keep your watch, builder orders and paid work; Sandbox edits last for the tab.",
+      "Enter Creek Watch as a faceless figure in a copper robe. Start at a blue campfire, build a signal tent for 7 copper, then a signal tower for 100 copper. Each day gives you 160 seconds to prepare before raids of up to 78 seconds. Hire archers and hammer-carrying builders at the tents: guards gather and deliver copper, while builder orders keep repairing and upgrading existing walls at the normal prices. Turn reinforced walls into 200-copper towers with raised archer platforms. Arrows arc under gravity, and moving targets can dodge them. Chop tall birches and sell wood at the bridge market. Survive endless raids, including infectious Tri Flyers from night 40 and Ichor Sprayers from both sides. Opus and Flyers can hurt you and knock copper loose. The completed signal tower opens a wooden dining room with a long red-clothed table and four usable copper chairs. Named saves keep your watch, builder orders and paid work; Sandbox edits last for the tab.",
     ],
     highlights: [
       { title: "Build and break", text: "Pour materials, shape the water, place scenery, and chip away individual pixels with a brush as small as one pixel." },
@@ -118,7 +120,7 @@ const games = [
     number: "07", shortName: "Pond", name: "Pond", label: "From starlight to tiny life", genre: "Planet & evolution sandbox",
     description: [
       "Start with a sun and empty orbits, then create planets with your own stone and water colors. Visit a globe, carve basins into its surface, and let rain fill them. Place a pond and dive into a little underwater world where the next inhabitants are yours to design.",
-      "Release creature cells and algae, then watch their descendants inherit and mutate shapes, colors and behavior. Inspect articulated bodies with inherited limbs, horns, frills and back spines. Swimmers form schools, land animals travel in herds, and thirsty creatures seek water. Established small species can found five larger evolutionary lineages with their own family trees. Suitable creatures can venture onto land, find mates and lay eggs, while shore plants grow from algae into grass and trees. Follow an animal, inspect its ancestors, or compare population and inherited-trait histories across planets. Optional species-call recording keeps its audio in this browser. Pause, fast-forward or advance one second at a time. Three local save slots and downloadable backups keep your evolving system ready for another visit.",
+      "Release creature cells and algae, then watch their descendants inherit and mutate shapes, colors and behavior. Inspect articulated bodies with inherited limbs, horns, frills and back spines. Swimmers form schools, land animals travel in herds, and thirsty creatures seek water. Established small species can found five larger evolutionary lineages with their own family trees. Suitable creatures can venture onto land, find mates and lay eggs, while shore plants grow from algae into grass and trees. After three generations on isolated islands, eligible lineages can produce ocean descendants, including whale-like and mosasaur-like swimmers that form pods and give birth in the water. Follow an animal, inspect its ancestors, or compare population and inherited-trait histories across planets. Optional species-call recording keeps its audio in this browser. Pause, fast-forward or advance one second at a time. Three local save slots and downloadable backups keep your evolving system ready for another visit.",
     ],
     highlights: [
       { title: "Shape a living world", text: "Choose your sun and planets, carve terrain, place ponds, and experiment with rain, storms and changing seasons." },
@@ -137,21 +139,9 @@ const games = [
 export default function Home() {
   return (
     <>
-      <a className="skip-link" href="#trailers">Skip to the trailers</a>
-      <header className="site-header shell">
-        <a className="wordmark" href="#" aria-label="Copperstudio Games home">
-          <img className="brand-mark" src="/copper-c.svg" width="32" height="32" alt="" aria-hidden="true" />
-          <QuartzWordmark />
-        </a>
-        <nav aria-label="Main navigation">
-          <a className="nav-link" href="#trailers">Trailers</a>
-          <a className="nav-link" href="#worlds">The games</a>
-          <a className="nav-link" href="#octo-nose">Ask Octo</a>
-          <a className="nav-link" href="#how-to-play">How to play</a>
-        </nav>
-      </header>
+      <a className="skip-link" href="#worlds">Skip to the games</a>
+      <SiteHeader />
       <main>
-        <TrailerShowcase />
         <section className="hero shell" aria-labelledby="hero-title">
           <div className="eyebrow">A LITTLE COLLECTION OF BIG ADVENTURES</div>
           <div className="hero-content">
@@ -170,6 +160,7 @@ export default function Home() {
           <div className="game-grid">
             {games.map(({ Icon, ...game }) => {
               const local = game.href.startsWith("/");
+              const trailer = trailers.find((item) => item.game === game.href);
               const artwork = (
                   <a className="game-art" href={game.href} target="_blank" rel="noopener noreferrer" aria-label={"Open " + game.name + " (opens in a new tab)"}>
                     <img src={game.image} alt={game.alt} width={game.imageWidth} height={game.imageHeight} loading={game.number === "01" ? "eager" : "lazy"} fetchPriority={game.number === "01" ? "high" : "auto"} />
@@ -179,7 +170,7 @@ export default function Home() {
               );
               return (
                 <article className={"game-card " + game.color + (game.color === "sandbox" || game.color === "forest" || game.color === "pond" ? " game-featured" : "")} id={"game-" + game.number} key={game.name} aria-labelledby={"game-title-" + game.number}>
-                  {game.number === "05" ? <div className="game-media">{artwork}<MosswakeTrailer /></div> : artwork}
+                  {game.number === "05" || trailer ? <div className="game-media">{artwork}{trailer ? <TrailerPlayer trailer={trailer} placement="game" /> : <MosswakeTrailer />}</div> : artwork}
                   <div className="game-info">
                     <div className="game-category"><span>{game.genre}</span><span className="game-host">{local ? "Plays here" : "Original site"}</span></div>
                     <h3 className="copper-text" id={"game-title-" + game.number}>{game.name}</h3>
@@ -206,7 +197,7 @@ export default function Home() {
           <div className="guide-intro"><span className="eyebrow">BEFORE YOU WANDER</span><h2 id="guide-title">A small field guide.</h2><p>Pick a world. Open a new tab.<br />See where you end up.</p></div>
           <div className="guide-questions">
             <details><summary>How do I get started?<span aria-hidden="true">+</span></summary><div className="answer">Choose a game above to open it in a new tab. All seven games run in your browser. Croba Planet, Rain Arena of Copper, Mosswake Creek, Blackroot Vale and Pond open directly from Copperstudio with no sign-in. The Rain &amp; Copper island and The Card Game keep their original sites and multiplayer, and may ask you to sign in with ChatGPT.</div></details>
-            <details><summary>What are the controls?<span aria-hidden="true">+</span></summary><div className="answer"><p>In Croba Planet and the Rain &amp; Copper island adventure, use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move, the mouse or arrow keys to look, and <kbd>Space</kbd> to jump. Press <kbd>E</kbd> to interact and <kbd>Esc</kbd> to pause.</p><p>At the card table, <kbd>E</kbd> draws, <kbd>1</kbd>/<kbd>2</kbd> select cards, <kbd>R</kbd> raises or lowers your card, and <kbd>F</kbd> plays it. Press <kbd>C</kbd> to stand up or sit down.</p><p>In Rain Arena of Copper, use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to move and the mouse or a drag to look. Left-click to attack, using <kbd>A</kbd>/<kbd>D</kbd> for horizontal cuts or holding <kbd>V</kbd> to force vertical cuts. Right-click to kick, use <kbd>E</kbd> or <kbd>K</kbd> to block, <kbd>Shift</kbd> to dash, <kbd>Space</kbd> to jump, and <kbd>Esc</kbd> to pause.</p><p>In Mosswake Creek’s Sandbox, drag or tap to paint, use <kbd>1</kbd>–<kbd>9</kbd> for tools, <kbd>B</kbd> to break pixels, <kbd>E</kbd> to erase, and <kbd>A</kbd>/<kbd>D</kbd> to pan the map. <kbd>Space</kbd> pauses. In Creek Watch, use <kbd>A</kbd>/<kbd>D</kbd>, the arrow keys, or tap the ground to walk; <kbd>E</kbd> uses a nearby station. Press <kbd>F</kbd> or use Swing to attack with an equipped weapon. At the tower by day, use Upgrade tower for 100 copper, then Enter tower to visit the dining room. Near a chair, press <kbd>E</kbd> to sit or stand. Use Leave tower room to return outside.</p><p>In Blackroot Vale, use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to move and turn, drag to look, hold <kbd>Shift</kbd> to sprint, and press <kbd>E</kbd> near a door or Blub to interact. The Village, Forest and Field buttons jump between landmarks when a hunt is not active. Open Sound to adjust the volume or mute.</p><p>In Pond, click or tap a planet to visit it, drag to rotate the globe, and choose a terrain or pond tool from the controls. In a pond, release creature and plant cells, then zoom and pan to follow their descendants. Arrow keys move the scene cursor; <kbd>Enter</kbd> acts, <kbd>Shift</kbd> with arrows rotates or pans, <kbd>+</kbd>/<kbd>−</kbd> zooms, and <kbd>Esc</kbd> cancels the current tool.</p><p>All seven games have touch controls. The island adventure also supports standard game controllers. Each game has its own full control guide.</p></div></details>
+            <details><summary>What are the controls?<span aria-hidden="true">+</span></summary><div className="answer"><p>In Croba Planet and the Rain &amp; Copper island adventure, use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move, the mouse or arrow keys to look, and <kbd>Space</kbd> to jump. Press <kbd>E</kbd> to interact and <kbd>Esc</kbd> to pause.</p><p>At the card table, <kbd>E</kbd> draws, <kbd>1</kbd>/<kbd>2</kbd> select cards, <kbd>R</kbd> raises or lowers your card, and <kbd>F</kbd> plays it. Press <kbd>C</kbd> to stand up or sit down.</p><p>In Rain Arena of Copper, use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to move and the mouse or a drag to look. Left-click to attack, using <kbd>A</kbd>/<kbd>D</kbd> for horizontal cuts or holding <kbd>V</kbd> to force vertical cuts. Right-click to kick, use <kbd>E</kbd> or <kbd>K</kbd> to block, <kbd>Shift</kbd> to dash, <kbd>Space</kbd> to jump, and <kbd>Esc</kbd> to pause.</p><p>In Mosswake Creek’s Sandbox, drag or tap to paint, use <kbd>1</kbd>–<kbd>9</kbd> for tools, <kbd>B</kbd> to break pixels, <kbd>E</kbd> to erase, and <kbd>A</kbd>/<kbd>D</kbd> to pan the map. <kbd>Space</kbd> pauses. In Creek Watch, use <kbd>A</kbd>/<kbd>D</kbd>, the arrow keys, or tap the ground to walk; <kbd>E</kbd> uses a nearby station. Press <kbd>F</kbd> or use Swing to attack with an equipped weapon. At the blue signal campfire by day, use Build signal tent for 7 copper, then Build signal tower for 100 copper. Enter tower opens the dining room. Near a chair, press <kbd>E</kbd> to sit or stand. Use Leave tower room to return outside.</p><p>In Blackroot Vale, use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to move and turn, drag to look, hold <kbd>Shift</kbd> to sprint, and press <kbd>E</kbd> near a door or Blub to interact. The Village, Forest and Field buttons jump between landmarks when a hunt is not active. Open Sound to adjust the volume or mute.</p><p>In Pond, click or tap a planet to visit it, drag to rotate the globe, and choose a terrain or pond tool from the controls. In a pond, release creature and plant cells, then zoom and pan to follow their descendants. Arrow keys move the scene cursor; <kbd>Enter</kbd> acts, <kbd>Shift</kbd> with arrows rotates or pans, <kbd>+</kbd>/<kbd>−</kbd> zooms, and <kbd>Esc</kbd> cancels the current tool.</p><p>All seven games have touch controls. The island adventure also supports standard game controllers. Each game has its own full control guide.</p></div></details>
             <details><summary>Where are my existing saves?<span aria-hidden="true">+</span></summary><div className="answer">Saves stay with the browser and website where you made them. To bring a Croba expedition here, open Saved Expeditions on the <a href="https://croba-planet-icebound.davidwebstar.chatgpt.site" target="_blank" rel="noopener noreferrer">original Croba Planet game</a>, export a JSON backup, then import it in Croba on Copperstudio. Arena records stay on the original site. Mosswake Creek’s Sandbox keeps edits in its open tab; Creek Watch has named save slots stored in this browser. Blackroot Vale keeps one manual save and one autosave in this browser. Pond has three named local save slots and backup files. To bring your Pond system here, open Backup files on the <a href="https://orbit-bloom.davidwebstar.chatgpt.site" target="_blank" rel="noopener noreferrer">original Pond game</a>, download your current system, then open the backup in Pond on Copperstudio.</div></details>
             <details><summary>Which game should I choose?<span aria-hidden="true">+</span></summary><div className="answer">Choose Croba Planet for alien wildlife, icy exploration, and deep ocean dives. Choose the Rain &amp; Copper island adventure for fishing, crafting, and strange creatures. Choose Rain &amp; Copper: The Card Game for secret hands, creature powers, and a solo or online duel across the table. Choose Rain Arena of Copper for sword combat, waves, upgrades, bosses and army battles. Choose Mosswake Creek for a pixel sandbox where you can build and break the world, plus an endless creek defense challenge. Choose Blackroot Vale for a moonlit village, a dark forest, an escape through guarded halls and a talkative goblin-orc companion. Choose Pond to build a solar system, shape planets and follow evolving creatures from water onto land.</div></details>
           </div>

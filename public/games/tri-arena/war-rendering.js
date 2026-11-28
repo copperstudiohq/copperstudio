@@ -1,5 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import { getArenaSize } from './arena-config.js';
+import { copperHillsHeightAt } from './copper-hills-layout.js';
 
 export const WAR_TEAM_COLORS = Object.freeze({ blue: 0x57baff, red: 0xff746a });
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -46,14 +47,23 @@ export function warCameraPose({ arenaId = 'bonefields', aspect = 1, yaw = 0, pit
 
 /** Subtle placement halves remain separate from the cached arena and all cuttable actors. */
 export function createWarOverlay(arenaId = 'bonefields') {
-  const size = getArenaSize(arenaId);
+  const size = getArenaSize(arenaId), hills = arenaId === 'copper-hills';
   const group = new THREE.Group(); group.name = 'war-placement-zones';
   for (const [index, team] of ['blue', 'red'].entries()) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size.halfWidth - .5, size.depth - .6),
+    const geometry = new THREE.PlaneGeometry(size.halfWidth - .5, size.depth - .6, hills ? 32 : 1, hills ? 48 : 1);
+    const mesh = new THREE.Mesh(geometry,
       new THREE.MeshBasicMaterial({ color: WAR_TEAM_COLORS[team], transparent: true, opacity: .24, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    mesh.name = `war-${team}-deployment-zone`; mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set((index ? 1 : -1) * size.halfWidth / 2, .12, 0); group.add(mesh);
+    mesh.name = `war-${team}-deployment-zone`;
+    const centerX = (index ? 1 : -1) * size.halfWidth / 2;
+    if (hills) {
+      geometry.rotateX(-Math.PI / 2);
+      const positions = geometry.attributes.position;
+      for (let vertex = 0; vertex < positions.count; vertex++) positions.setY(vertex,
+        copperHillsHeightAt(positions.getX(vertex) + centerX, positions.getZ(vertex)) + .12);
+      geometry.computeVertexNormals(); mesh.position.x = centerX;
+    } else { mesh.rotation.x = -Math.PI / 2; mesh.position.set(centerX, .12, 0); }
+    group.add(mesh);
   }
   const points = [];
   for (let z = -size.halfDepth + .5; z < size.halfDepth; z += 1.5) {

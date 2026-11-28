@@ -3,6 +3,7 @@ import {WATER_LEVEL,EYE_HEIGHT} from './terrain.js';
 import {getSulfuricGround} from './sulfuric-biome.js';
 import {isInsidePerimeter} from './world-perimeter.js';
 import {ShapeUtils,Vector2} from './vendor/three.module.js';
+import {gateVoidAt} from './sulfur-gate-cut.js';
 
 const caches=new WeakMap(),CELL=200,SURFACE_FEET=WATER_LEVEL-EYE_HEIGHT+9,FOOT=SURFACE_FEET+10;
 const WALK_NORMAL=1/Math.sqrt(1+.65*.65),EPS=.06;
@@ -18,6 +19,16 @@ const point=(x,y,z)=>({x:Math.fround(x/25)*25,y:Math.fround(y/25)*25,z:Math.frou
 const overlap=(a,b)=>a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY&&a.maxY>=b.minY;
 const protectedBoxes=[{minX:4900,maxX:5400,minY:-13200,maxY:-9500},
   {minX:5850,maxX:6350,minY:-13200,maxY:-9500},{minX:4200,maxX:6400,minY:-13930,maxY:-11920}];
+// Restore the ordinary projecting hill on each side of the sulfur gate,
+// without closing its sixteen-metre approach or the separate salt entrance.
+// Fractions clip the existing authored strips; their endpoint profiles are
+// interpolated from the original nodes, so adjacent hills remain unchanged.
+const sulfurGateHills=new Map([
+  ['perimeter-main-52',[.10,1]], // x5425..5650: one metre clear of the salt zone.
+  ['perimeter-main-53',[0,1]],
+  ['perimeter-main-54',[0,1]], // Same ordinary hill across the gate, then carved.
+  ['perimeter-main-55',[0,1]],
+]);
 
 function normal(a,b,c){
   const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
@@ -38,7 +49,7 @@ function lowestNearbyRim(x,y,region,segments){
   return lowest;
 }
 
-function surface(cache,x,y){
+function ordinarySurface(cache,x,y){
   let result=null,winner=null;
   for(const triangle of cache.cells.get(key(x,y))??[]){
     const {a,b,c,denominator}=triangle;
@@ -56,6 +67,22 @@ function surface(cache,x,y){
     if(u>=-1e-7&&v>=-1e-7&&w>=-1e-7){result.low=a.z*u+b.z*v+c.z*w;break;}
   }
   return result;
+}
+
+/** A carved hill has two solid intervals, not a filled column beneath its
+ * roof. Keep the ordinary triangles available for the matching rendered cut.
+ */
+function surface(cache,x,y){
+  const result=ordinarySurface(cache,x,y),cut=gateVoidAt(x,y);
+  if(!result||!cut||result.z<=cut.floor||result.low>=cut.ceiling)return result;
+  const lower=result.low<cut.floor?{...result,z:cut.floor,normal:{x:0,y:0,z:1},triangleId:`${result.triangleId}-gate-floor`}:null;
+  if(result.z<=cut.ceiling)return lower;
+  return{...result,low:Math.max(result.low,cut.ceiling),lower};
+}
+
+function supportAt(cache,p){
+  const top=surface(cache,p.x,p.y);
+  return top&&p.z<top.low-EPS?top.lower??null:top;
 }
 
 function build(borders){
@@ -121,11 +148,19 @@ function build(borders){
       }
     }
   };
-  for(const wall of walls){
-    const left=nodes.get(nodeKey(wall,wall.start)),right=nodes.get(nodeKey(wall,wall.end));
+  for(const originalWall of walls){
+    const originalLeft=nodes.get(nodeKey(originalWall,originalWall.start)),originalRight=nodes.get(nodeKey(originalWall,originalWall.end));
+    const span=sulfurGateHills.get(originalWall.id);
+    const profile=t=>{
+      const node={...originalLeft};
+      for(const field of['x','y','nx','ny','high','low','toe','crest','width'])node[field]=mix(originalLeft[field],originalRight[field],t);
+      return node;
+    };
+    const left=span?profile(span[0]):originalLeft,right=span?profile(span[1]):originalRight;
+    const wall=span?{...originalWall,id:`${originalWall.id}-sulfur-gate-hill`,start:{x:left.x,y:left.y},end:{x:right.x,y:right.y}}:originalWall;
     const candidates=[left,right].flatMap(n=>[{x:n.x,y:n.y},{x:n.x-n.nx*n.width,y:n.y-n.ny*n.width}]);
     const bounds={minX:Math.min(...candidates.map(p=>p.x)),maxX:Math.max(...candidates.map(p=>p.x)),minY:Math.min(...candidates.map(p=>p.y)),maxY:Math.max(...candidates.map(p=>p.y))};
-    if(protectedBoxes.some(box=>overlap(bounds,box)))continue;
+    if(protectedBoxes.some((box,index)=>overlap(bounds,box)&&!(span&&index===1)))continue;
     const steps=Math.max(1,Math.ceil(Math.hypot(wall.end.x-wall.start.x,wall.end.y-wall.start.y)/120));
     const rows=[],bottoms=[],start=positions.length/3;
     for(let i=0;i<=steps;i++){
@@ -191,21 +226,27 @@ function build(borders){
   return cached;
 }
 
-/** Exact rendered triangle support; simulation XYZ, with Z vertical. */
-export function getOrangeCliffSurface(x,y,borders=PREPARED_PERIMETER_BORDERS){
+/** Exact rendered triangle support; simulation XYZ, with Z vertical.
+ * Supplying feetZ selects the carved lower floor when standing below a roof.
+ */
+export function getOrangeCliffSurface(x,y,borders=PREPARED_PERIMETER_BORDERS,feetZ){
   if(!Number.isFinite(x)||!Number.isFinite(y))return null;
-  return surface(build(borders),x,y);
+  const cache=build(borders);
+  return Number.isFinite(feetZ)?supportAt(cache,{x,y,z:feetZ}):surface(cache,x,y);
 }
 /** Static supporting/solid triangles, already converted to renderer X/Y-up/Z. */
 export function getOrangeCliffMeshData(borders=PREPARED_PERIMETER_BORDERS){return build(borders);}
 /** Read-only lower climbing route and its physically inaccessible upper rim. */
 export function getOrangeCliffRoutes(borders=PREPARED_PERIMETER_BORDERS){return build(borders).routes;}
 
+function intervalBlocks(support,p,radius,bodyHeight,standing){
+  return support&&p.z+bodyHeight>support.low&&p.z<support.z-EPS&&!(standing&&support.z-p.z<=radius*.65+EPS);
+}
 function blocked(cache,p,radius,bodyHeight){
-  const center=surface(cache,p.x,p.y),standing=center&&p.z>=center.z-EPS&&center.normal.z>=WALK_NORMAL;
+  const center=supportAt(cache,p),standing=center&&p.z>=center.z-EPS&&center.normal.z>=WALK_NORMAL;
   for(const [dx,dy]of[[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]]){
-    const support=surface(cache,p.x+dx,p.y+dy);
-    if(support&&p.z+bodyHeight>support.low&&p.z<support.z-EPS&&!(standing&&support.z-p.z<=radius*.65+EPS))return true;
+    const top=surface(cache,p.x+dx,p.y+dy);
+    if(intervalBlocks(top,p,radius,bodyHeight,standing)||intervalBlocks(top?.lower,p,radius,bodyHeight,standing))return true;
   }
   return false;
 }
@@ -225,13 +266,13 @@ export function resolveOrangeCliffMovement(from,to,bodyHeight=36,radius=5,border
     }
     return{...from};
   }
-  const source=surface(cache,from.x,from.y),target=surface(cache,to.x,to.y);
+  const source=supportAt(cache,from),target=supportAt(cache,to);
   const walking=source&&target&&Math.abs(from.z-source.z)<EPS&&Math.abs(to.z-target.z)<EPS;
   const mounting=target&&Math.abs(to.z-target.z)<EPS&&to.z>=from.z&&to.z-from.z<=14;
   const length=Math.hypot(to.x-from.x,to.y-from.y,to.z-from.z),steps=Math.min(2048,Math.max(1,Math.ceil(length/5)));
   let previous={...from};
   for(let i=1;i<=steps;i++){
-    const t=i/steps,p={x:mix(from.x,to.x,t),y:mix(from.y,to.y,t),z:mix(from.z,to.z,t)},top=surface(cache,p.x,p.y);
+    const t=i/steps,p={x:mix(from.x,to.x,t),y:mix(from.y,to.y,t),z:mix(from.z,to.z,t)},top=supportAt(cache,p);
     // Grounding supplies exact endpoint heights. Follow the actual intervening
     // triangles across worn slope/terrace joins instead of cutting through them.
     if((walking||mounting)&&top&&top.normal.z>=WALK_NORMAL&&(!mounting||top.z<=from.z+14))p.z=top.z;

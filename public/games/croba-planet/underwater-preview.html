@@ -11,6 +11,8 @@ import {WATER_LEVEL,EYE_HEIGHT} from './terrain.js';
 import {SPIRES_SUBMARINE_PREVIEWS} from './jelly-spires-submarine.js';
 import {PREPARED_SPIRES_MARINE_GROWTH} from './prepared-spires-marine-growth-data.js';
 import {getForestHeight} from './forest-terrain.js';
+import {getSulfuricGround} from './sulfuric-biome.js';
+import {initializeOceanHunters,updateOceanHunters} from './ocean-hunter.js';
 const moss=PREPARED_SPIRES_MARINE_GROWTH.find(site=>site.id==='submarine-moss-1626');
 const route=getOrangeCliffRoutes().find(route=>route.region==='main')??getOrangeCliffRoutes()[0];
 const cliffViews=[];
@@ -26,6 +28,19 @@ if(route){
 }
 const views=[
   {id:'starter',name:'Crash glacier · polar daylight',x:-5505,y:-1120,z:16,surface:true,target:{x:-5650,y:-850,z:35}},
+  {id:'ice-border',name:'Arctic border · fractured glacier cliffs',x:-6150,y:-1168,z:16,surface:true,target:{x:-7000,y:-1060,z:330}},
+  {id:'ice-border-close',name:'Arctic border · blue calving crevices',x:-6620,y:-1168,z:60,surface:true,target:{x:-6970,y:-1140,z:300}},
+  {id:'ice-border-underwater',name:'Arctic border · submerged glacier foot',x:-6700,y:-1168,z:-170,target:{x:-6950,y:-1168,z:-90}},
+  {id:'sulfur-gate',name:'Sulfuric Land · entrance in the orange cliffs',x:6100,y:-10750,z:-25,surface:true,target:{x:6100,y:-11310,z:85}},
+  {id:'sulfur-gate-close',name:'Sulfuric Land · fractured rock shoulders',x:6410,y:-10930,z:-25,surface:true,target:{x:6100,y:-11315,z:80}},
+  {id:'sulfur-gate-back',name:'Sulfuric Land · looking through the cliff passage',x:6100,y:-11820,sulfur:true,lift:20,target:{x:6100,y:-11470,z:95}},
+  {id:'sulfur-gate-hills',name:'Sulfuric Land · front rock hills around the entrance',x:6450,y:-10150,z:16,surface:true,target:{x:6100,y:-11220,z:130}},
+  {id:'sulfur-cave-mouth',name:'Sulfuric Land · through the hill passage',x:6100,y:-11120,z:-25,surface:true,target:{x:6100,y:-11310,z:105}},
+  {id:'sulfur-west',name:'Sulfuric Land · western mineral hills',x:-1700,y:-16900,sulfur:true,lift:45,target:{x:-3500,y:-17600,z:120}},
+  {id:'sulfur-taper',name:'Sulfuric Land · narrowing western cape',x:-6800,y:-17400,sulfur:true,lift:65,target:{x:-7500,y:-17500,z:130}},
+  {id:'salt-west',name:'Salt Cave · western terminal chamber',x:-7000,y:-17400,z:-550,yaw:Math.PI/2,pitch:-.05},
+  {id:'salt-vault',name:'Salt Cave · hundred-meter western vault',x:-2300,y:-17300,z:-950,yaw:-.90,pitch:-.16},
+  {id:'salt-wide-gallery',name:'Salt Cave · broad mineral gallery',x:-4300,y:-17700,z:-920,yaw:Math.PI/2,pitch:-.12},
   {id:'caustics',name:'Seabed · swirling sunlight',x:850,y:600,z:-257.922659874,target:{x:725,y:600,z:-272.610902786}},
   {id:'caustics-clear',name:'Open sand · continuous light patterns',x:-6250,y:-7000,z:-266,target:{x:-6250,y:-7125,z:-280}},
   {id:'shallows',name:'Arctic shallows',x:1000,y:600,lift:16,yaw:-.45,pitch:-.30},
@@ -33,6 +48,7 @@ const views=[
   {id:'cliff',name:'Cliff Biome · sandy fissure',x:190,y:-15,lift:5,yaw:3.14,pitch:-.07},
   {id:'kelp',name:'Blue Kelp Forest · ravine',x:-4300,y:-4180,lift:9,yaw:2.49,pitch:-.08},
   {id:'deep',name:'Blue Ocean · deep gravel',x:5800,y:-2000,lift:8,yaw:.9,pitch:-.23},
+  {id:'ocean-hunter',name:'Crobon Whale · open-water patrol',x:6500,y:-4000,z:-600,hunter:true,target:{x:7200,y:-4000,z:-580}},
   ...cliffViews,
   {id:'border-underwater',name:'Orange cliffs · submerged face',x:5000,y:-11130,z:-740,target:{x:5025,y:-11300,z:-640}},
   {id:'moss',name:'Crobon moss · flooded submarine',...SPIRES_SUBMARINE_PREVIEWS.find(view=>view.id==='submarine-inside').player,target:moss},
@@ -54,7 +70,13 @@ function draw(dt=0){
 }
 function viewpoint(){
   hike=null;hikeMessage='';
-  const v=views[index];Object.assign(world.player,{x:v.x,y:v.y,z:v.forest?getForestHeight(world,v.x,v.y):v.z??getSeabedHeight(v.x,v.y)+v.lift,swimming:!v.forest&&!v.cliff&&!v.surface,underwater:!v.forest&&!v.cliff&&!v.surface});
+  const v=views[index],surface=v.forest||v.cliff||v.surface||v.sulfur;
+  Object.assign(world.player,{x:v.x,y:v.y,z:v.forest?getForestHeight(world,v.x,v.y):v.sulfur?getSulfuricGround(v.x,v.y)+v.lift:v.z??getSeabedHeight(v.x,v.y)+v.lift,swimming:!surface,underwater:!surface});
+  if(v.hunter){
+    initializeOceanHunters(world,{random:()=>0});updateOceanHunters(world,1/30);
+    const animal=world.oceanHunters[0];
+    if(animal)Object.assign(animal,{x:7200,y:-4000,z:-600,heading:Math.PI,mode:'circling',phase:.9,bitePhase:.3});
+  }else if(world.oceanHunters?.length)initializeOceanHunters(world);
   const dx=v.target?v.target.x-v.x:0,dy=v.target?v.target.y-v.y:0;
   scene.setLook(v.target?Math.atan2(dx,-dy):v.yaw,v.target?Math.atan2(v.target.z-world.player.z-EYE_HEIGHT,Math.hypot(dx,dy)):v.pitch);
   document.querySelector('#view-name').textContent=v.name;document.querySelector('#climb').hidden=!v.cliff;draw();

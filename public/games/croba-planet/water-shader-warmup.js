@@ -1,4 +1,4 @@
-/** Compile only the small, initially hidden water effects after startup paints.
+/** Compile only the small, initially hidden environment effects after startup paints.
  * The main scene supplies the existing lighting/environment; it is never
  * traversed for material compilation. No render pass or resource is created.
  * @param {import('./vendor/three.module.js').WebGLRenderer} renderer

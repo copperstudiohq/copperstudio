@@ -17,6 +17,7 @@ import {addCanyonSurfaceMask,applyCanyonRockSurface,canyonSurfaceAt} from './can
 import {setFirstPersonSubmerged} from './first-person-lighting.js';
 import {scheduleWaterShaderWarmup} from './water-shader-warmup.js';
 import {sampleDayNight} from './day-night-cycle.js';
+import {sampleWeather} from './weather-cycle.js';
 import {applyDayNightLighting} from './day-night-lighting.js';
 import {getWildlifeRenderPopulation} from './wildlife-lifecycle.js';
 import {WildlifeBroodRenderer} from './wildlife-brood-renderer.js';
@@ -63,6 +64,7 @@ import {StaticRenderDistance} from './static-render-distance.js';
 import {InstanceRenderDistance} from './instance-render-distance.js';
 import {applyRenderDistanceFade} from './render-distance-fade.js';
 import {PenguinRenderer} from './penguin-renderer.js';
+import {CliffwingRenderer} from './cliffwing-renderer.js';
 import {PenguinEggRenderer} from './penguin-egg-renderer.js';
 import {PenguinIslandNestRenderer} from './penguin-island-nest-renderer.js';
 import {SharedFeedingSuit} from './shared-feeding-suit.js';
@@ -71,6 +73,7 @@ import { HogwongRenderer } from './hogwong-renderer.js';
 import { IcebergTundraRenderer } from './iceberg-tundra.js';
 import { FrostHoundRenderer } from './frost-hound-renderer.js';
 import {TuskjawSharkRenderer} from './tuskjaw-shark-renderer.js';
+import {OceanHunterRenderer} from './ocean-hunter-renderer.js';
 import { ArcticGardenRenderer } from './arctic-garden-renderer.js';
 import { ARCTIC_GARDEN_REGIONS, getArcticGarden } from './arctic-gardens.js';
 import { LanternJellyfishRenderer } from './lantern-jellyfish.js';
@@ -125,6 +128,7 @@ const SURFACE_SUN_LIGHT = 0xffefd9;
 const SURFACE_AMBIENT = 1.08;
 const SURFACE_SUN = 3.2;
 const SURFACE_ENVIRONMENT = .58;
+const STORM_AIR_TINT = new THREE.Color(0x778a9e);
 
 /** Fade the coastal palette over the first 2.8m of actual forest ground. */
 function forestLightBlend(forest, x, y) {
@@ -764,6 +768,7 @@ export class Scene {
     this.creatureQuality = quality;
     this.treeStalkers = new TreeStalkerRenderer(world, this.materials);
     this.penguins = new PenguinRenderer(world, quality);
+    this.cliffwings = new CliffwingRenderer(world, quality);
     this.penguinEggs = new PenguinEggRenderer(world, quality);
     this.penguinIslandNests = new PenguinIslandNestRenderer(world, this.materials);
     this.hogwongs = new HogwongRenderer(world, quality);
@@ -773,6 +778,7 @@ export class Scene {
     this.frostHounds = new FrostHoundRenderer(world, quality);
     this.redFish = new RedFishRenderer(world, quality);
     this.tuskjawSharks = new TuskjawSharkRenderer(world);
+    this.oceanHunters = new OceanHunterRenderer(world);
     this.sulfurLizards=new SulfurLizardRenderer(world);
     this.sandWorms=new SandWormRenderer(world);
     this.caveWorms=new CaveSandWormRenderer(world,this.sandWorms.maps);
@@ -785,8 +791,8 @@ export class Scene {
         object.castShadow = true; object.receiveShadow = true;
       }
     });
-    for (const name of ["woodlons", "treeStalkers", "penguins", "penguinEggs", "penguinIslandNests", "hogwongs", "voidFish",
-      "frostHounds", "redFish", "tuskjawSharks", "sulfurLizards", "sandWorms", "caveWorms", "jellyfish", "fauna", "squids", "crabColony", "wildlifeBroods"]) this.scene.add(this[name].group);
+    for (const name of ["woodlons", "treeStalkers", "penguins", "cliffwings", "penguinEggs", "penguinIslandNests", "hogwongs", "voidFish",
+      "frostHounds", "redFish", "tuskjawSharks", "oceanHunters", "sulfurLizards", "sandWorms", "caveWorms", "jellyfish", "fauna", "squids", "crabColony", "wildlifeBroods"]) this.scene.add(this[name].group);
   }
 
   /** Device budgets cull distant creatures but never disable their animation.
@@ -797,8 +803,8 @@ export class Scene {
     if(quality){quality.viewCamera=this.camera?.isCamera?this.camera:null;quality.fogDensity=this.scene?.fog?.density??0;}
     this.crabColony?.update(animation, dt, reducedMotion, camera, quality, this.crabVisibility,getWildlifeRenderPopulation(world,'crab'));
     this.wildlifeBroods?.update(world,animation,reducedMotion,camera,quality);
-    for (const name of ["woodlons", "fauna", "squids", "jellyfish", "treeStalkers", "frostHounds", "voidFish", "redFish", "tuskjawSharks", "sulfurLizards", "sandWorms", "caveWorms", "hogwongs",
-      "penguins", "penguinEggs", "penguinIslandNests"]) this[name]?.update(world, animation, reducedMotion, camera, quality);
+    for (const name of ["woodlons", "fauna", "squids", "jellyfish", "treeStalkers", "frostHounds", "voidFish", "redFish", "tuskjawSharks", "oceanHunters", "sulfurLizards", "sandWorms", "caveWorms", "hogwongs",
+      "penguins", "cliffwings", "penguinEggs", "penguinIslandNests"]) this[name]?.update(world, animation, reducedMotion, camera, quality);
   }
 
   /** Two merged meshes keep the entire enclosing cliff range inexpensive. */
@@ -1377,6 +1383,7 @@ export class Scene {
     // The saved simulation clock pauses with the expedition, independently of
     // reduced-motion animation and the page's lifetime.
     const cycle = sampleDayNight(world.elapsed, this.dayNight ??= {});
+    const weather = sampleWeather(world.elapsed, this.weather ??= {});
     const saltSection=getSaltCave(world.player.x,world.player.y,world.player.z,EYE_HEIGHT);
     const caveSection=saltSection??getBasinCave(world.player.x,world.player.y,world.player.z+EYE_HEIGHT);
     const activeWaterLevel=basinWaterLevel(world.player);
@@ -1388,6 +1395,7 @@ export class Scene {
     const sulfuricAir=(biome==='sulfuric-land'||saltSurfaceAir)&&!underwater;
     const blueOcean = !sulfuricAir&&(biome === "blue-ocean" || getBiome(world.player.x) === "blue-ocean");
     const forestAir = biome === "purple-forest";
+    const arcticWeather = !underwater&&!caveSection&&!blueOcean&&!forestAir&&!sulfuricAir;
     if(forestAir||biome==='jellyfish-spires')this.mossTexture?.start();
     // Physical perimeter cliffs remain visible at the ocean surface as well.
     if(this.borderGroup)this.borderGroup.visible=true;
@@ -1422,12 +1430,22 @@ export class Scene {
     if(caveAir){this.scene.background.setHex(0x112733);this.scene.fog.color.copy(this.scene.background);this.scene.fog.density=.012;this.ambient.intensity=.55;this.keyLight.intensity=.3;this.scene.environmentIntensity=.3;}
     if(saltSection&&!saltSurfaceAir){
       this.scene.background.setHex(0x585b36);this.scene.fog.color.copy(this.scene.background);this.scene.fog.density=underwater?getWaterFogDensity('salt-cave',depth,0,true):.025;
+      // Broad western vaults need a longer sightline to reveal their scale.
+      // Fade through the connector using the existing fog, without a new pass.
+      if(underwater)this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,.032,THREE.MathUtils.smoothstep(3900-world.player.x,0,900));
       this.ambient.color.setHex(0xd7c794);this.ambient.groundColor.setHex(0x3c4029);this.keyLight.color.setHex(0xe9c681);
       this.ambient.intensity=.72;this.keyLight.intensity=.32;this.scene.environmentIntensity=.32;
     }
     if(sulfuricAir){
       this.scene.background.setHex(0xc8bd83);this.scene.fog.color.copy(this.scene.background);this.scene.fog.density=.008;
       this.ambient.color.setHex(0xffedc6);this.ambient.groundColor.setHex(0x766c45);this.keyLight.color.setHex(0xffe8b0);
+    }
+    if(arcticWeather){
+      this.scene.background.lerp(STORM_AIR_TINT,weather.storm*.38);
+      this.scene.fog.density=.006+weather.cloudiness*.006+weather.storm*.022;
+      this.ambient.intensity*=1-weather.cloudiness*.12;
+      this.keyLight.intensity*=1-weather.cloudiness*.45-weather.storm*.3;
+      this.scene.environmentIntensity*=1-weather.cloudiness*.18;
     }
     if(!caveAir&&(!saltSection||saltSurfaceAir))applyDayNightLighting(this,cycle,underwater);
     this.waterMaterial.uniforms.time.value = animation;
@@ -1460,7 +1478,7 @@ export class Scene {
     this.driftIce?.update(animation,this.reducedMotion,this.camera.position,this.renderDistance??Infinity);
     const tremor=sampleSandWormShake(world,this.reducedMotion);
     this.camera.position.x+=tremor.x;this.camera.position.y+=tremor.y;this.camera.rotation.z+=tremor.roll;
-    this.conceptSky?.update(this.camera, this.scene.background, underwater, blueOcean, forestBlend, forestAir,animation,this.reducedMotion,cycle);
+    this.conceptSky?.update(this.camera, this.scene.background, underwater, blueOcean, forestBlend, forestAir,animation,this.reducedMotion,cycle,arcticWeather?weather:null);
     if(sulfuricAir&&this.conceptSky){
       this.conceptSky.material.uniforms.zenith.value.setHex(0x827849).multiplyScalar(.13+.87*cycle.daylight);
       this.conceptSky.mountains.mesh.visible=false;
@@ -1588,6 +1606,7 @@ export class Scene {
     this.blizzard.update(this.camera.position, animation, {
       underwater:underwater||Boolean(caveSection)||Boolean(insideUniversalBase(world)), blueOcean: blueOcean || forestAir || sulfuricAir, reducedMotion: this.reducedMotion,
       boundaryX: BLUE_OCEAN_START_X / WORLD_SCALE,
+      intensity:weather.storm,
     });
     this.bubbles.visible = underwater;
     this.bubbles.material.opacity = inDeepWater ? 0.12 + 0.23 * sunlight : 0.35;
@@ -1607,7 +1626,7 @@ export class Scene {
     if (!this.waterShadersScheduled && this.renderer.compile) {
       this.waterShadersScheduled = true;
       this.cancelWaterShaderWarmup = scheduleWaterShaderWarmup(
-        this.renderer, this.camera, this.scene, [this.underwaterFx?.group, this.bubbles].filter(Boolean),
+        this.renderer, this.camera, this.scene, [this.underwaterFx?.group, this.bubbles, this.blizzard?.group].filter(Boolean),
       );
     }
   }
@@ -1830,7 +1849,7 @@ export class Scene {
     this.gravelPebbles?.dispose();this.gravelPebbles=null;
     this.spiresGrowth?.dispose();this.spiresGrowth=null;
     this.staticRenderDistance?.dispose();this.instanceRenderDistance?.dispose();
-    for (const name of ["heldItems", "salvage", "playerBases", "driftIce", "worldRocks", "worldBarnacles", "spiresSubmarine", "saltCave", "caveWorms", "sandWorms", "sulfurLizards", "sulfuric", "crobanMango", "basinMerchCargo", "largeGlacierWreck", "copperCargo", "basinDetails", "woodlons", "basinCaves", "penguinIslandNests", "penguinEggs", "penguins", "hogwongs", "wildlifeBroods", "tundra", "redFish", "tuskjawSharks", "voidFish", "frostHounds", "arcticGardens", "jellyfish", "conceptSky", "forest", "treeStalkers", "seaweed", "plants", "underwaterFx", "crabColony", "fauna", "squids", "flora", "blizzard"]) {
+    for (const name of ["cliffwings", "heldItems", "salvage", "playerBases", "driftIce", "worldRocks", "worldBarnacles", "spiresSubmarine", "saltCave", "caveWorms", "sandWorms", "sulfurLizards", "sulfuric", "crobanMango", "basinMerchCargo", "largeGlacierWreck", "copperCargo", "basinDetails", "woodlons", "basinCaves", "penguinIslandNests", "penguinEggs", "penguins", "hogwongs", "wildlifeBroods", "tundra", "redFish", "tuskjawSharks", "oceanHunters", "voidFish", "frostHounds", "arcticGardens", "jellyfish", "conceptSky", "forest", "treeStalkers", "seaweed", "plants", "underwaterFx", "crabColony", "fauna", "squids", "flora", "blizzard"]) {
       const owner = this[name], group = owner?.group;
       owner?.dispose(); group?.removeFromParent(); this[name] = null;
     }

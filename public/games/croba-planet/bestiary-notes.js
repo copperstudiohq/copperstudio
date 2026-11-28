@@ -88,6 +88,16 @@ const notes={
   fieldNote:'Jumping alerts nearby adults. Ground rumbling and rising sand warn of an approach. Dodge sideways; stop jumping and leave the mineral ground to break the hunt. A fatal strike draws you into the worm’s own mouth. Adults court underground; their eggs hatch into young that burrow to the Salt Cave. These young do not hunt explorers. At five metres they leave through the geyser shaft, growing outside before taking a vacant adult place.',
   disposition:'Giant vibration hunter · peaceful young',habitat:'Sulfuric Land flats · Salt Cave nursery',
  },
+ 'cliffwing':{
+  description:'A seven-metre slate-blue flyer with four yellow eyes, four membrane wings and trailing rear claws. Bonded pairs nest on coastal cliffs and hunt Hogwongs and Crobon Birds. Two eggs hatch into young that grow into long-snouted, long-tailed adults.',
+  fieldNote:'Eight adults begin along Blue Ocean cliffs and two in the Arctic. Each pair lays two eggs. Grown young leave their birth ledge, find an unrelated mate and establish another family. Old adults eventually die, leaving room for later generations. Pairs prey on Hogwongs and Crobon Birds rather than explorers.',
+  disposition:'Paired aerial predator',habitat:'Blue Ocean cliffs · Arctic cliff ledges',
+ },
+ 'ocean-hunter':{
+  description:'An enormous deep-blue swimmer with mottled skin, a rounded whale-like forehead and long toothed jaws. Six muscular fins, a sweeping tail and rear jet siphons drive fast charges. Tiny cyan eyes and luminous specks reveal its outline in the open water.',
+  fieldNote:'Each Blue Ocean visit has a 30% chance of an encounter. It investigates movement, circles and commits to fast biting passes. Escaping past the ocean border always draws its attention. Leave the Blue Ocean to make it retreat.',
+  disposition:'Open-water predator',habitat:'Blue Ocean water · beyond the ocean border',
+ },
 };
 
 export const BESTIARY_FIELD_NOTES=Object.freeze(Object.fromEntries(

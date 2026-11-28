@@ -131,9 +131,9 @@
               stroke-linecap="round"
             />
           </svg></button
-        ><button id="backpack-toggle" class="icon-button text-control" title="Backpack (I)" aria-label="Open backpack">BAG</button><button id="crafting-toggle" class="icon-button text-control" title="Crafting (K)" aria-label="Open crafting">CRAFT</button><button id="building-toggle" class="icon-button text-control" title="Build menu (V)" aria-label="Open build menu">BUILD</button><button id="saves-toggle" class="icon-button text-control" aria-label="Saved expeditions">SAVES</button><button id="bestiary-toggle" class="icon-button bestiary-toggle" aria-label="Open bestiary, 0 of 15 creatures identified" aria-controls="bestiary" aria-expanded="false" title="Bestiary (B)">
+        ><button id="backpack-toggle" class="icon-button text-control" title="Backpack (I)" aria-label="Open backpack">BAG</button><button id="crafting-toggle" class="icon-button text-control" title="Crafting (K)" aria-label="Open crafting">CRAFT</button><button id="building-toggle" class="icon-button text-control" title="Build menu (V)" aria-label="Open build menu">BUILD</button><button id="saves-toggle" class="icon-button text-control" aria-label="Saved expeditions">SAVES</button><button id="bestiary-toggle" class="icon-button bestiary-toggle" aria-label="Open bestiary, 0 of 17 creatures identified" aria-controls="bestiary" aria-expanded="false" title="Bestiary (B)">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h11a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4V4Zm0 12c0-2 2-3 4-3h11M9 5v8" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m12 9 2-2 2 2-2 2-2-2Z" fill="currentColor"/></svg>
-          <span id="bestiary-badge" class="bestiary-badge" aria-hidden="true">0/15</span>
+          <span id="bestiary-badge" class="bestiary-badge" aria-hidden="true">0/17</span>
         </button><button id="mobile-map-toggle" class="icon-button text-control" aria-label="Open expedition map" aria-controls="map-panel" aria-expanded="false">MAP</button></div><button id="mobile-tools-toggle" class="mobile-tools-toggle icon-button text-control" type="button" aria-label="Open tools" aria-controls="mobile-tools-panel" aria-expanded="false">TOOLS</button><button
           id="pause"
           class="icon-button hidden"
@@ -353,8 +353,8 @@
         <div class="eyebrow">CROBA FIELD NOTES</div>
         <h2 id="bestiary-title">Life on Croba.</h2>
         <p id="bestiary-intro">A field guide to the lives around you. Approach within 10 m to record a species and reveal its field notes.</p>
-        <div class="bestiary-summary"><span id="bestiary-progress">0 of 15 creatures identified</span><span>10 m AUTOLOG</span></div>
-        <div id="bestiary-meter" class="bestiary-meter" role="progressbar" aria-label="Species identified" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0"><i id="bestiary-meter-fill"></i></div>
+        <div class="bestiary-summary"><span id="bestiary-progress">0 of 17 creatures identified</span><span>10 m AUTOLOG</span></div>
+        <div id="bestiary-meter" class="bestiary-meter" role="progressbar" aria-label="Species identified" aria-valuemin="0" aria-valuemax="17" aria-valuenow="0"><i id="bestiary-meter-fill"></i></div>
       </div>
       <div class="bestiary-tools">
         <label class="bestiary-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="bestiary-search" type="search" aria-label="Search identified creatures" placeholder="Search your field notes…" autocomplete="off" spellcheck="false"/></label>
@@ -541,9 +541,33 @@
             <div class="bestiary-note"><span>FIELD OBSERVATION</span><p id="catalog-sulfur-sand-worm-note">Field notes unlock after a close encounter.</p></div>
           </div>
         </article>
+        <article id="catalog-cliffwing" class="bestiary-card locked" aria-labelledby="catalog-cliffwing-name">
+          <div class="bestiary-art">
+            <span class="bestiary-index">SPECIMEN 16</span><span id="catalog-cliffwing-disposition" class="bestiary-status">Unrecorded</span>
+            <img src="./bestiary-models/cliffwing.png" width="280" height="160" alt="" aria-hidden="true" loading="lazy" decoding="async"/>
+            <span id="catalog-cliffwing-size" class="bestiary-size">???</span>
+          </div>
+          <div class="bestiary-card-copy">
+            <span id="catalog-cliffwing-habitat" class="bestiary-habitat">AWAITING ENCOUNTER</span><h3 id="catalog-cliffwing-name">Unidentified creature</h3>
+            <p id="catalog-cliffwing-description">Approach within 10 m to automatically identify this creature.</p>
+            <div class="bestiary-note"><span>FIELD OBSERVATION</span><p id="catalog-cliffwing-note">Field notes unlock after a close encounter.</p></div>
+          </div>
+        </article>
+        <article id="catalog-ocean-hunter" class="bestiary-card locked" aria-labelledby="catalog-ocean-hunter-name">
+          <div class="bestiary-art">
+            <span class="bestiary-index">SPECIMEN 17</span><span id="catalog-ocean-hunter-disposition" class="bestiary-status">Unrecorded</span>
+            <img src="./bestiary-models/ocean-hunter.png" width="280" height="160" alt="" aria-hidden="true" loading="lazy" decoding="async"/>
+            <span id="catalog-ocean-hunter-size" class="bestiary-size">???</span>
+          </div>
+          <div class="bestiary-card-copy">
+            <span id="catalog-ocean-hunter-habitat" class="bestiary-habitat">AWAITING ENCOUNTER</span><h3 id="catalog-ocean-hunter-name">Unidentified creature</h3>
+            <p id="catalog-ocean-hunter-description">Approach within 10 m to automatically identify this creature.</p>
+            <div class="bestiary-note"><span>FIELD OBSERVATION</span><p id="catalog-ocean-hunter-note">Field notes unlock after a close encounter.</p></div>
+          </div>
+        </article>
         <div id="bestiary-empty" class="bestiary-empty" hidden><h3>No field notes found.</h3><p>Try a different search, or return to all species.</p><button id="bestiary-clear" type="button">Clear filters</button></div>
       </div>
-      <div class="bestiary-footer"><p id="bestiary-results" role="status" aria-live="polite">15 of 15 entries shown</p><button id="bestiary-back" class="primary-button">Back to Croba <span aria-hidden="true">↗</span></button></div>
+      <div class="bestiary-footer"><p id="bestiary-results" role="status" aria-live="polite">17 of 17 entries shown</p><button id="bestiary-back" class="primary-button">Back to Croba <span aria-hidden="true">↗</span></button></div>
     </dialog>
     <div id="quick-slots" class="quick-slots" role="group" aria-label="Five quick slots"><button id="quick-slot-0" type="button" aria-label="Quick slot 1"><kbd>1</kbd><span id="quick-slot-icon-0"></span><small id="quick-slot-count-0"></small></button><button id="quick-slot-1" type="button" aria-label="Quick slot 2"><kbd>2</kbd><span id="quick-slot-icon-1"></span><small id="quick-slot-count-1"></small></button><button id="quick-slot-2" type="button" aria-label="Quick slot 3"><kbd>3</kbd><span id="quick-slot-icon-2"></span><small id="quick-slot-count-2"></small></button><button id="quick-slot-3" type="button" aria-label="Quick slot 4"><kbd>4</kbd><span id="quick-slot-icon-3"></span><small id="quick-slot-count-3"></small></button><button id="quick-slot-4" type="button" aria-label="Quick slot 5"><kbd>5</kbd><span id="quick-slot-icon-4"></span><small id="quick-slot-count-4"></small></button><button id="mobile-slots-toggle" class="mobile-slots-toggle" type="button" aria-label="Show all five quick slots" aria-controls="quick-slots" aria-expanded="false">⋯</button></div>
     <p id="equipped-hint" role="status" hidden></p>
@@ -639,7 +663,7 @@
     </dialog>
     <dialog id="expeditions" class="menu survival-dialog" aria-labelledby="expeditions-title">
       <button id="close-expeditions" class="close-button" aria-label="Close saved expeditions">×</button><div class="eyebrow">CROBA / SAVE SELECT</div>
-      <h2 id="expeditions-title">Your expeditions.</h2><p>Saves stay in this browser on this device. Export a backup to move or keep an expedition. Wildlife returns to its prepared homes when loaded.</p>
+      <h2 id="expeditions-title">Your expeditions.</h2><p>Saves stay in this browser on this device. Export a backup to move or keep an expedition. Your discoveries, supplies and creature family progress stay with your expedition.</p>
       <div id="expedition-list"></div><label for="expedition-name">Expedition name (also used by Rename)</label>
       <input id="expedition-name" maxlength="32" value="Croba expedition" autocomplete="off" />
       <div class="slot-actions"><button id="create-expedition">Save in new slot</button><button id="save-expedition">Save current slot</button></div>
@@ -695,7 +719,7 @@
         The expanded world is twice as wide and twice as tall. The forest reaches
         the eastern and southern stone borders, with clear weather, purple grass,
         and woodland hills. The low beach still leads onto the inland trail. Your field log
-        still has three discoveries. The bestiary records fifteen creature species.
+        still has three discoveries. The bestiary records seventeen creature species.
         Six bark-skinned Tree Stalkers hide among the spruce. Each creeps toward you
         after spotting you, then sprints when it closes within 10 m. Break its
         sight behind terrain or reach water to escape.
@@ -759,6 +783,7 @@
         <strong>Red Root Crabs</strong> live underwater across the kelp forest, orange grass fields and blue-ocean floor, carrying golden spiral shells with small marine plants growing from their ridges.
         <strong>Gold Rock Bugs</strong> climb seabed rocks and ice, curling into crevices with flexing, gold-edged red armor, fourteen tucked legs, two mouth tentacles and one large embedded gold eye that follows nearby explorers.
       </p>
+      <p><strong>Crobon Cliffwings.</strong> Ten seven-meter flyers begin in five pairs, mostly around the Blue Ocean cliffs. Four eyes, four wings and trailing rear talons help them hunt Hogwongs and Crobon Birds. Each cliff nest has two eggs. Young grow, leave their birth nest and find unrelated mates. Adults die of old age, leaving room for new families.</p>
       <p class="wildlife-guide">
         <strong>Juvenile Artic Crobonic Squid.</strong> Eight peaceful juveniles live across the Arctic, kelp, grass fields and blue ocean. They are
         3 meters long, with the adults’ oval, flat-sided blue heads and segmented shell armor.
@@ -797,7 +822,7 @@
         With sound on, Cold Air plays first in the Arctic, followed by The Bound Arctic.
         The two songs alternate and fade away as you leave the ice.
         Inside the Basin Caves, Cold World takes over and loops until you leave.
-        A permanent snowstorm blows above the Arctic. The blue ocean has no snowstorm,
+        Arctic weather is checked every two minutes: 20% snowstorm, 25% cloudy and 55% clear. Snowstorms fade in and out over 90 seconds. Weather pauses with the expedition and resumes from saved time. The blue ocean has no snowstorm,
         with thin ice fragments drifting on its surface. Icebergs border the Arctic, while
         orange stone cliffs surround the ocean. A yellow-marked arch in Shell Field’s
         northern rock border opens into Sulfuric Land. Follow its shallow ramp to
@@ -824,7 +849,7 @@
         tap USE beside a discovery. Map and pause remain available during play.
       </p>
       <p><strong>Your arrival.</strong> New expeditions begin aboard your ship above Croba. Your friend's mistake disables the cloak, exposing the ship to an alien attack. Secure your harness as the damaged ship falls toward the Arctic pole. The opening leads into the existing crash site; Skip intro or Esc takes you straight there. Saved expeditions resume where you left them.</p>
-      <p><strong>Growing wildlife.</strong> Crobon Birds, Woodlons, Hogwongs, Red Root Crabs, Gold Rock Bugs, sulfur worms, Sulfur Maw Lizards, Red Fish, Frost Hounds and Void Fish reproduce. Woodlons give birth to soft white babies that follow their parents and grow into adult coats; they do not lay eggs. Baby sulfur worms grow in the Salt Cave before leaving through the geyser shaft. Aging adults slow down, and mature local offspring replace retiring elders. Breeding, growth and aging progress stay in your expedition save.</p>
+      <p><strong>Growing wildlife.</strong> Crobon Birds, Crobon Cliffwings, Woodlons, Hogwongs, Red Root Crabs, Gold Rock Bugs, sulfur worms, Sulfur Maw Lizards, Red Fish, Frost Hounds and Void Fish reproduce. Woodlons give birth to soft white babies that follow their parents and grow into adult coats; they do not lay eggs. Baby sulfur worms grow in the Salt Cave before leaving through the geyser shaft. Aging adults slow down, and mature local offspring replace retiring elders. Breeding, growth and aging progress stay in your expedition save.</p>
       <p>Artic Crobonic Squids, Ice Centipedes, Tree Stalkers, Lantern Jellyfish and Crobonic Tuskons do not currently breed.</p>
 <dl>
         <div>

@@ -49,7 +49,7 @@ function wallSite(x,y,fraction){
 export class CaveBarnacleRenderer{
  constructor(materials){
   this.group=new THREE.Group();this.group.name='sulfur-cave-barnacle-colonies';this.time={value:0};this.disposed=false;this.sites=[];
-  const add=(site,i)=>{if(!site)return;this.sites.push({...site,scale:.65+(i%5)*.16,angle:i*1.3});};
+  const add=(site,i)=>{if(!site||this.sites.length>=256)return;this.sites.push({...site,scale:.65+(i%5)*.16,angle:i*1.3});};
   for(let i=0;i<14;i++)for(const side of[-1,1]){
    const y=-11580-i*156,s=saltCaveStation(y);
    for(let j=0;j<4;j++)add(wallSite(s.x+side*s.width*.96,y+j*8,.19+(i%4)*.1+j*.025),i+j);

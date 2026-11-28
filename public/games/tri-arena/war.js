@@ -1,4 +1,7 @@
-import { ArenaGame, CREATURE_CATALOG, COLOSSEUM_CATALOG, DRILL_MINE_CATALOG, BOSS_CATALOG, COPPER_TRON, COPPER_FORTRESS, COPPER_MEGA_DRILL, COPPER_SPIDER_DRONE, COPPER_MINE_WALKER } from './simulation.js';
+import { ArenaGame, CREATURE_CATALOG, COLOSSEUM_CATALOG, DRILL_MINE_CATALOG, COPPER_HILLS_CATALOG, COPPER_HILLS_BOSSES, BOSS_CATALOG, COPPER_TRON, COPPER_FORTRESS, COPPER_MEGA_DRILL, COPPER_SPIDER_DRONE, COPPER_MINE_WALKER } from './simulation.js';
+import { GIANT_COPPER_HOUND, giantHoundDrillPoint, giantHoundBounds } from './giant-copper-hound-combat.js';
+import { GIANT_HOUND_LAYOUT } from './giant-hound-layout.js';
+import { insideGiantHoundRoom, giantHoundPoint, giantHoundHullBlocks } from './giant-hound-collision.js';
 import { spiderDrillPoint, SPIDER_DRILL_IDS } from './spider-drone-combat.js';
 import { mineWalkerDrillPoint } from './mine-walker-combat.js';
 import { pendingMineWalkerCrew } from './mine-walker-occupants.js';
@@ -18,9 +21,12 @@ import { ultraDrillTip } from './mech-ultra-layout.js';
 import { advanceUltraRoofMissile, ultraRoofBlastReaches } from './mech-ultra-roof-combat.js';
 import { ULTRA_ROOF_MISSILE_KIND } from './mech-ultra-roof-missiles.js';
 import { getUltraPatrolMobility } from './mech-ultra-motion.js';
+import { updateCopperHillsTrain } from './copper-hills-train.js';
 
 export const WAR_LIMITS = Object.freeze({ total: 18, perTeam: 9, maxSeconds: 300, stalemateSeconds: 45 });
 export const WAR_CATALOG = Object.freeze([...CREATURE_CATALOG, ...COLOSSEUM_CATALOG,
+  ...COPPER_HILLS_CATALOG,
+  ...COPPER_HILLS_BOSSES,
   ...DRILL_MINE_CATALOG.filter(entry => !COLOSSEUM_CATALOG.some(existing => existing.id === entry.id)),
   ...BOSS_CATALOG, COPPER_TRON, COPPER_FORTRESS, COPPER_MEGA_DRILL, COPPER_SPIDER_DRONE, COPPER_MINE_WALKER, MECH_SPIDER_TANK_ULTRA, OCTO_NOSE, WAR_PLAYER]
   .map(entry => Object.freeze({ ...entry, name: entry.name ?? entry.title })));
@@ -31,10 +37,12 @@ const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallbac
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const AIM_HEIGHT = { blob: .55, ling: 1.06, brain: 2, gardener: 3.25, trider: 3.4, spreader: 1.35,
+  [GIANT_COPPER_HOUND.id]: 4.8,
   'copper-robot': 1.5, 'miner-bot': 1.5, knight: 1.5, 'copper-drill-worm': .95, 'copper-head-catapult': 1.1, 'copper-drill-hound': 1.25,
   'copper-repair-drone': .3, 'copper-giant': 2.73, 'frost-triram': 2, 'lake-terror': 1.7,
   'sky-eye': 3, 'trilom-leader': 2.2, 'trilom-wraith': 2.2, 'copper-fortress': 2, 'copper-mega-drill': 4.15, 'copper-spider-drone': 2.4, 'copper-mine-walker': 10.8, 'octo-nose': 1.8, 'war-player': 1.3 };
 const PLACEMENT_RADIUS = { 'copper-fortress': 5.3, 'copper-tron-1000': 5.8, 'copper-giant': 2.8,
+  [GIANT_COPPER_HOUND.id]: 7,
   'frost-triram': 3, 'lake-terror': 3.2, 'sky-eye': 3, gardener: 1.7, trider: 2.5, spreader: 1.8,
   'copper-drill-worm': 3.6, 'copper-drill-hound': 3.1, 'copper-head-catapult': 1.8, 'copper-spider-drone': 4.8, 'copper-mine-walker': MINE_WALKER_FOOTPRINT_RADIUS };
 const placementRadius = type => type === MECH_SPIDER_TANK_ULTRA.id ? 34 : PLACEMENT_RADIUS[type] ?? .8;
@@ -66,7 +74,7 @@ export class WarGame extends ArenaGame {
   }
 
   startWar({ arenaId = 'colosseum' } = {}) {
-    if (!['bonefields', 'colosseum', 'drill-mine'].includes(arenaId)) throw new RangeError(`Unknown arena: ${String(arenaId)}`);
+    if (!['bonefields', 'colosseum', 'drill-mine', 'copper-hills'].includes(arenaId)) throw new RangeError(`Unknown arena: ${String(arenaId)}`);
     this.resetRun(); this.warActive = true; this.nextPlacementId = 1;
     Object.assign(this.state, { gameMode: 'war', playMode: 'war', arenaId, mode: 'war-setup', wave: 1,
       wavePlan: { hpScale: 1, speedScale: 1, damageScale: 1 },
@@ -101,7 +109,12 @@ export class WarGame extends ArenaGame {
     if ((x !== undefined && !Number.isFinite(x)) || (z !== undefined && !Number.isFinite(z))) throw new RangeError('Placement coordinates must be finite numbers.');
     const sign = team === 'blue' ? -1 : 1, radius = placementRadius(type);
     const margin = type === COPPER_FORTRESS.id ? 8 : Math.max(1, radius);
-    const valid = point => type === MECH_SPIDER_TANK_ULTRA.id
+    const giantBounds = type === GIANT_COPPER_HOUND.id ? giantHoundBounds(team === 'blue' ? Math.PI / 2 : -Math.PI / 2) : null;
+    const valid = point => giantBounds
+      ? sign * point.x >= .5 && point.x + giantBounds.minX >= -this.arenaBounds.x && point.x + giantBounds.maxX <= this.arenaBounds.x
+        && point.z + giantBounds.minZ >= -this.arenaBounds.z && point.z + giantBounds.maxZ <= this.arenaBounds.z
+        && (this.state.arenaId !== 'drill-mine' || drillMineContains(point.x, point.z, radius))
+      : type === MECH_SPIDER_TANK_ULTRA.id
       ? sign * point.x >= 45 && Math.abs(point.x) <= 140 && Math.abs(point.z) <= 110
       : (this.state.arenaId !== 'drill-mine' || (isMegaDrill(type)
       ? this.isMegaDrillPoseAllowed({ ...point, angle: team === 'blue' ? 0 : Math.PI, wormDistance: 0 })
@@ -145,9 +158,11 @@ export class WarGame extends ArenaGame {
     const actor = this.createEnemy(unit.type, unit.x, unit.z, { team: unit.team });
     const angle = isMegaDrill(unit.type) ? unit.team === 'blue' ? 0 : Math.PI : unit.team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
     Object.assign(actor, { team: unit.team, setupId: unit.id, angle });
+    if (actor.type === GIANT_COPPER_HOUND.id) { actor.x = unit.x; actor.z = unit.z; this.constrainArenaActor(actor, actor); }
     if (actor.type === MECH_SPIDER_TANK_ULTRA.id) Object.assign(actor, { x: unit.x, z: unit.z });
     if (actor.type === COPPER_MINE_WALKER.id) initializeMineWalkerFeet(actor);
     if (actor.legAngle !== undefined) actor.legAngle = actor.angle;
+    this.syncEnemyTerrain(actor);
     if (unit.type === WAR_PLAYER.id) {
       this.warPlayer = equipWarPlayer(this, actor);
       this.state.war.playerId = actor.id; this.state.war.playerTeam = actor.team;
@@ -256,6 +271,9 @@ export class WarGame extends ArenaGame {
     const controllerHull = actor.pinnedCrew ? ownerFor(actor) : null;
     return this.state.enemies.filter(other => {
       if (other.hp <= 0 || other.team === actor.team) return false;
+      const occupiedHound = this.state.enemies.find(owner => owner.type === GIANT_COPPER_HOUND.id && owner.hp > 0
+        && other.groundActorId === owner.id && insideGiantHoundRoom(owner, other));
+      if (occupiedHound && !insideGiantHoundRoom(occupiedHound, actor)) return false;
       if (other.pinnedCrew && other.fortressId != null && this.state.enemies.some(fortress => fortress.id === other.fortressId && fortress.hp > 0)) return false;
       if (controllerHull && !inside(other, controllerHull)) return false;
       const occupiedHull = ownerFor(other);
@@ -266,6 +284,16 @@ export class WarGame extends ArenaGame {
 
   targetPoint(attacker, target) {
     let point = { x: target.x, z: target.z, y: target.elevation + (AIM_HEIGHT[target.type] ?? 1.3) - finite(target.bodyDrop) };
+    if (target.type === GIANT_COPPER_HOUND.id && !insideGiantHoundRoom(target, attacker)
+      && finite(attacker.elevation) < finite(target.elevation) + 2.8) {
+      const supports = (GIANT_HOUND_LAYOUT.supports ?? []).filter(support => target.structureState?.[support.id]?.remaining !== 0)
+        .map(support => {
+          const point = giantHoundPoint({ ...target, bodyDrop: 0 }, support);
+          point.y = this.terrainHeightAt(point.x, point.z) + 1;
+          return point;
+        }).sort((a, b) => distance(attacker, a) - distance(attacker, b));
+      if (supports[0]) return supports[0];
+    }
     if (target.type === COPPER_TRON.id && target.bodyDrop < 2.4) {
       const angle = finite(target.legAngle, target.angle), candidates = [Math.PI, Math.PI / 3, -Math.PI / 3]
         .map((leg, index) => {
@@ -331,19 +359,26 @@ export class WarGame extends ArenaGame {
     const dt = clamp(finite(delta), 0, .05); this.warTick++;
     for (const hit of [...this.pendingWarHits.values()]) if (hit.tick < this.warTick) this.applyWarHit(hit.event, null);
     if (this.state.mode !== 'playing') return;
+    this.recordTrainPositions();
     this.state.elapsed += dt; this.state.war.elapsed = this.state.elapsed;
     const floor = this.isWarPlayerActive() ? this.updatePlayerMovement(dt, input) : null;
     for (const actor of [...this.state.enemies]) {
       if (actor.playerControlled) continue;
       actor.warStrikeCooldown = Math.max(0, finite(actor.warStrikeCooldown) - dt);
       actor.warSlowTime = Math.max(0, finite(actor.warSlowTime) - dt);
-      const foe = this.nearestFoe(actor); if (actor.hp <= 0 || !foe) continue;
+      const foe = this.nearestFoe(actor); if (actor.hp <= 0) continue;
+      if (!foe) {
+        if (actor.type === GIANT_COPPER_HOUND.id && this.giantHoundPassenger()
+          && insideGiantHoundRoom(actor, this.giantHoundPassenger())) super.updateEnemy(actor, dt);
+        else this.updateCombatMotion(actor, dt);
+        continue;
+      }
       const point = this.targetPoint(actor, foe), proxy = { ...foe, x: point.x, z: point.z, elevation: Math.max(0, point.y - 1.3) };
       const player = this.state.player, speed = actor.speedScale;
       this.activeSource = actor; this.activeTarget = foe; this.state.player = proxy;
       if (actor.warSlowTime > 0) actor.speedScale *= .55;
       try {
-        if (actor.type === OCTO_NOSE.id) updateOctoNose(this, actor, dt);
+        if (actor.type === OCTO_NOSE.id) { updateOctoNose(this, actor, dt); this.updateCombatMotion(actor, dt); }
         else super.updateEnemy(actor, dt);
         if (actor.type === 'knight') this.updateKnightGuard(actor, dt);
       }
@@ -363,7 +398,8 @@ export class WarGame extends ArenaGame {
       if (actor.pinnedCrew && actor.fortressId != null) this.updateFortressCrew(actor);
     }
     this.updateWarLava(dt);
-    this.updateProjectiles(dt); this.updateHazards(dt); this.removeDead(); this.updateWarCounts(); this.checkWave();
+    this.updateProjectiles(dt); this.updateHazards(dt); updateCopperHillsTrain(this, dt); this.updateTrainPush(dt);
+    this.removeDead(); this.updateWarCounts(); this.checkWave();
   }
 
   /** Lava remains an arena hazard for both armies, including a possessed human. */
@@ -383,7 +419,8 @@ export class WarGame extends ArenaGame {
     const attacker = this.activeSource ?? source, target = this.activeTarget;
     if (!target || target.hp <= 0 || this.areAllies(attacker, target) || attacker.warStrikeCooldown > 0) return false;
     if (target.playerControlled) return this.damageWarActor(target, amount, attacker);
-    const origin = attacker.type === MECH_SPIDER_TANK_ULTRA.id ? ultraDrillTip(attacker)
+    const origin = attacker.type === GIANT_COPPER_HOUND.id ? attacker.attackContact ?? giantHoundDrillPoint(attacker)
+      : attacker.type === MECH_SPIDER_TANK_ULTRA.id ? ultraDrillTip(attacker)
       : attacker.type === COPPER_MINE_WALKER.id ? attacker.attackContact ?? mineWalkerDrillPoint(attacker)
       : attacker.type === COPPER_SPIDER_DRONE.id ? attacker.attackContact ?? spiderDrillPoint(attacker) : isMegaDrill(attacker.type)
       ? megaDrillPoint(attacker, { x: 0, y: MEGA_DRILL_LAYOUT.drillAxisY, z: MEGA_DRILL_LAYOUT.tipZ })
@@ -408,7 +445,7 @@ export class WarGame extends ArenaGame {
         if (result.removedFraction > 0 || result.absorbedHits?.length > 0 || result.legsLost > 0) this.lastWarDamage = this.state.elapsed;
         const physicalBoss = [COPPER_TRON.id, COPPER_FORTRESS.id, COPPER_MEGA_DRILL.id, MECH_SPIDER_TANK_ULTRA.id].includes(hit.target.type);
         this.applySliceResult(hit.target.id, physicalBoss ? result : { ...result, bodyDamageFraction: 0 });
-        if (!physicalBoss && hit.target.hp > 0 && result.removedFraction > 0 && !result.absorbedHits?.length) this.damageWarActor(hit.target, event.amount, hit.attacker);
+        if (!physicalBoss && hit.target.hp > 0 && result.removedFraction > 0 && !result.absorbedHits?.length) this.damageWarActor(hit.target, event.amount, hit.attacker, { impact: false });
       } else this.damageWarActor(hit.target, event.amount, hit.attacker);
     });
     this.removeDead(); return true;
@@ -429,13 +466,13 @@ export class WarGame extends ArenaGame {
     actor.warLastDamagedAt = this.state.elapsed; this.lastWarDamage = this.state.elapsed;
   }
 
-  damageWarActor(target, amount, source) {
+  damageWarActor(target, amount, source, { impact = true } = {}) {
     if (target.hp <= 0 || target.shielded || !source || this.areAllies(source, target)) return false;
     if (target.playerControlled) {
       const player = this.state.player, before = target.hp; this.state.player = target;
       let applied;
       try {
-        applied = super.hurtPlayer(amount, source);
+        applied = super.hurtPlayer(amount, impact ? source : { ...source, noCombatImpulse: true });
         if (target.hp < before) this.recordWarDamage(target);
         if (target.hp === 0) { this.state.mode = 'playing'; this.withSource(source, () => this.finishKill(target, 'war')); }
       } finally { this.state.player = player; }
@@ -443,24 +480,36 @@ export class WarGame extends ArenaGame {
     }
     const damage = Math.min(target.hp, Math.ceil(Math.max(0, finite(amount)))); if (!damage) return false;
     target.hp -= damage; this.recordWarDamage(target);
+    if (impact && !source.environmental) this.applyCombatImpact(target, source, Math.min(8, 3 + damage * .06));
     this.emit('hit', target, { id: target.id, enemyType: target.type, amount: damage, weapon: 'war', healthRatio: target.hp / target.maxHp });
     if (target.hp === 0) this.withSource(source, () => this.finishKill(target, 'war'));
     return true;
   }
 
-  finishKill(enemy, weapon) {
-    if (!this.warActive) return super.finishKill(enemy, weapon);
+  trainActors() { return this.warActive ? this.state.enemies : super.trainActors(); }
+
+  damageFromTrain(actor, train) {
+    if (!this.warActive) return super.damageFromTrain(actor, train);
+    return this.withSource(null, () => {
+      const amount = super.damageFromTrain(actor, train);
+      if (amount > 0) this.recordWarDamage(actor);
+      return amount;
+    });
+  }
+
+  finishKill(enemy, weapon, options = {}) {
+    if (!this.warActive) return super.finishKill(enemy, weapon, options);
     if (enemy.defeated) return;
     if (enemy.playerControlled) {
       enemy.defeated = true; enemy.hp = 0; this.state.war.playerActive = false;
-      if (this.activeSource?.team && this.activeSource.team !== enemy.team) this.state.war.kills[this.activeSource.team]++;
+      if (!options.environmental && this.activeSource?.team && this.activeSource.team !== enemy.team) this.state.war.kills[this.activeSource.team]++;
       this.recordWarDamage(enemy);
       this.emit('warplayerdown', enemy, { id: enemy.id, team: enemy.team }); return;
     }
     const player = this.state.player;
     this.state.player = this.activeSource?.playerControlled && this.activeSource.hp > 0 ? this.activeSource : this.spectator;
-    try { super.finishKill(enemy, weapon); } finally { this.state.player = player; }
-    if (this.activeSource?.team && this.activeSource.team !== enemy.team) this.state.war.kills[this.activeSource.team]++;
+    try { super.finishKill(enemy, weapon, options); } finally { this.state.player = player; }
+    if (!options.environmental && this.activeSource?.team && this.activeSource.team !== enemy.team) this.state.war.kills[this.activeSource.team]++;
     this.lastWarDamage = this.state.elapsed;
   }
 
@@ -484,6 +533,7 @@ export class WarGame extends ArenaGame {
   updateProjectiles(dt) {
     if (!this.warActive) return super.updateProjectiles(dt);
     const ultraHulls = this.state.enemies.filter(actor => actor.type === MECH_SPIDER_TANK_ULTRA.id && actor.hp > 0);
+    const houndHulls = this.state.enemies.filter(actor => actor.type === GIANT_COPPER_HOUND.id && actor.hp > 0);
     for (const bolt of this.state.projectiles) {
       const owner = this.state.enemies.find(actor => actor.id === bolt.ownerId) ?? { team: bolt.team, x: bolt.x - bolt.vx, z: bolt.z - bolt.vz };
       const foes = this.state.enemies.filter(actor => actor.hp > 0 && actor.team !== bolt.team);
@@ -521,6 +571,10 @@ export class WarGame extends ArenaGame {
       if (ultraHulls.some(hull => hull.team === bolt.team && ultraHullBlocks(hull, previous, { x: bolt.x, y: finite(bolt.y, 1.3), z: bolt.z }))) {
         bolt.life = 0; continue;
       }
+      if (houndHulls.some(hull => bolt.targetId !== hull.id
+        && giantHoundHullBlocks(hull, previous, { x: bolt.x, y: finite(bolt.y, 1.3), z: bolt.z }))) {
+        bolt.life = 0; continue;
+      }
       if (target && bolt.kind === 'copper-missile' && bolt.homing && distance(bolt, target) <= 5) {
         bolt.homing = false; bolt.lockLost = true;
       }
@@ -543,7 +597,8 @@ export class WarGame extends ArenaGame {
       if (hazard.type === 'shockwave') hazard.radius = Math.min(hazard.maxRadius, hazard.radius + hazard.speed * dt);
       for (const actor of this.state.enemies) {
         if (actor.hp <= 0 || actor.team === hazard.team) continue;
-        const floor = ['frost', 'infection', 'shockwave'].includes(hazard.type); if (floor && actor.elevation > .65) continue;
+        const floor = ['frost', 'infection', 'shockwave'].includes(hazard.type);
+        if (floor && actor.elevation - this.terrainHeightAt(actor.x, actor.z) > .65) continue;
         const d = distance(actor, hazard), inside = hazard.type === 'infection'
           ? Math.abs(actor.x - hazard.x) < hazard.halfSize && Math.abs(actor.z - hazard.z) < hazard.halfSize
           : hazard.type === 'shockwave' ? Math.abs(d - hazard.radius) < actor.radius + .5 : d < hazard.radius + actor.radius;
@@ -552,7 +607,7 @@ export class WarGame extends ArenaGame {
         if (['frost', 'infection'].includes(hazard.type)) {
           if (actor.playerControlled) actor.slowTime = .65; else actor.warSlowTime = .65;
           if ((hazard.warTicks[actor.id] ?? 0) <= this.state.elapsed) {
-            this.damageWarActor(actor, hazard.damage * (hazard.type === 'infection' ? 1 : .35), owner);
+            this.damageWarActor(actor, hazard.damage * (hazard.type === 'infection' ? 1 : .35), owner, { impact: false });
             hazard.warTicks[actor.id] = this.state.elapsed + (hazard.type === 'infection' ? 1 : .8);
           }
         } else if (!hazard.hitIds.includes(actor.id)) {

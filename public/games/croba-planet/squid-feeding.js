@@ -46,12 +46,34 @@ function restore(state, animal) {
   Object.assign(animal,structuredClone(home),lifecycle);
 }
 
+/** Shared predator claims preserve a home before a carried animal moves. */
+export function rememberPreyHome(world,animal){
+  if(!finite(animal))return false;
+  const state=stateFor(world);
+  const home=state.homes.get(animal);
+  // Young wildlife reuses bounded actor slots across generations. A new
+  // occupant must return to its own nursery, never the previous occupant's.
+  if(!home||home.lifecycleRevision!==animal.lifecycleRevision)state.homes.set(animal,structuredClone(animal));
+  return true;
+}
+
+/** Interrupting a hunt must never release another predator's claim. */
+export function releaseHeldPrey(world,animal,owner){
+  if(animal?.squidHeldBy!==owner)return false;
+  restore(stateFor(world),animal);return true;
+}
+
 export function updateSquidPreyRespawns(world,dt) {
   const state=stateFor(world);
   for (const [squid] of state.hunts) if (unavailablePrey(squid)) cancel(state,squid);
-  for(const [animal] of state.homes) if(animal.squidRespawnIn>0) {
-    animal.squidRespawnIn=Math.max(0,animal.squidRespawnIn-dt);
-    if(!animal.squidRespawnIn)restore(state,animal);
+  for(const [animal] of state.homes) {
+    // Crobon chicks use removable brood objects rather than reusable slots.
+    // A consumed mature chick must not remain strongly retained forever.
+    if(animal.offspringId&&!(world.penguins??[]).includes(animal)){state.homes.delete(animal);continue;}
+    if(animal.squidRespawnIn>0){
+      animal.squidRespawnIn=Math.max(0,animal.squidRespawnIn-dt);
+      if(!animal.squidRespawnIn)restore(state,animal);
+    }
   }
   for(const [squid,left]of state.cooldown)state.cooldown.set(squid,Math.max(0,left-dt));
 }
@@ -81,7 +103,7 @@ export function chooseSquidPrey(world,squid,dt,playerPriority=false) {
       if(choices.length) {
         squid.foragingChoice=(squid.foragingChoice??0)+1;
         const prey=choices[((squid.seed??0)+squid.foragingChoice)%choices.length];
-        if(!state.homes.has(prey))state.homes.set(prey,structuredClone(prey));
+        rememberPreyHome(world,prey);
         hunt={prey,held:false,age:0,target:copy(prey),armIndex:null,phase:'pursuing',elapsed:0};
         state.hunts.set(squid,hunt);
       }

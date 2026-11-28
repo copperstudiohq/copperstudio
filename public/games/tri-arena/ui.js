@@ -3,11 +3,20 @@ import { WAR_CATALOG, WAR_LIMITS } from './war.js';
 import { getArenaSize } from './arena-config.js';
 import { ultraArenaActive } from './mech-ultra-collision.js';
 import { ULTRA_ROOF_MISSILE_KIND } from './mech-ultra-roof-missiles.js';
+import { storyPresentation } from './story-state.js';
+import { insideGiantHoundRoom } from './giant-hound-collision.js';
 
-const MODE_NAMES = { endless: 'Endless Waves', survival: 'Survival', practice: 'Practice', war: 'War Mode' };
-const ARENA_NAMES = { bonefields: 'Tri Bonefields', colosseum: 'Colosseum', 'drill-mine': 'Drill Mine' };
-const ARENA_SECTORS = { bonefields: 'SECTOR 07', colosseum: 'SECTOR 08', 'drill-mine': 'SECTOR 09' };
+const MODE_NAMES = { story: 'Story Mode', endless: 'Endless Waves', survival: 'Survival', practice: 'Practice', war: 'War Mode' };
+const STORY_START_OPTIONS = Object.freeze({ gameMode: 'story', arenaId: 'colosseum', colosseumMode: 'copper', practiceType: 'copper-robot' });
+const ARENA_NAMES = { bonefields: 'Tri Bonefields', colosseum: 'Colosseum', 'drill-mine': 'Drill Mine', 'copper-hills': 'Copper Hills' };
+const ARENA_SECTORS = { bonefields: 'SECTOR 07', colosseum: 'SECTOR 08', 'drill-mine': 'SECTOR 09', 'copper-hills': 'SECTOR 10' };
 const clock = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
+const trainAlert = state => state.arenaId === 'copper-hills' && state.mode === 'playing'
+  ? state.hillsTrain?.phase === 'warning' ? `TRAIN IN ${Math.ceil(state.hillsTrain.phaseTime)}s · CLEAR THE TRACKS`
+    : state.hillsTrain?.phase === 'passing' ? 'TRAIN CROSSING · KEEP OFF THE TRACKS' : null : null;
+const houndInterior = state => state.mode === 'playing' && (state.enemies || []).some(enemy =>
+  enemy.type === 'giant-copper-hound' && insideGiantHoundRoom(enemy, state.player))
+  ? 'HOUND INTERIOR · BLUE CORE AHEAD · REAR RAMP TO EXIT' : null;
 
 const MODULES = {
   sword: ['BLADE POWER', 'M5 19 18 6l1-3-3 1L3 17m1-4 7 7m-7-1-2 3 3-2'],
@@ -38,7 +47,7 @@ function moduleIcon(id) {
 export class GameUI {
   constructor({ onStart, onPause, onUpgrade, onSound, onBossPractice = () => {}, onArenaChange = () => {}, onMenu = () => {},
     onWarFight = () => {}, onWarRemove = () => {}, onWarClear = () => {}, onWarRematch = () => {}, onWarEdit = () => {}, onWarAdd = () => {}, onOctoTalk = () => {},
-    onOctoSend = () => null, onOctoChatClose = () => {} }) {
+    onOctoSend = () => null, onOctoChatClose = () => {}, onStoryContinue = () => {}, onStorySkip = () => {}, onStoryRetry = null }) {
     this.onUpgrade = onUpgrade;
     this.onArenaChange = onArenaChange;
     this.menuSelection = { gameMode: 'endless', arenaId: 'bonefields', colosseumMode: 'copper', practiceType: 'blob' };
@@ -55,7 +64,22 @@ export class GameUI {
     this.onOctoChatClose = onOctoChatClose;
     this.elements = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
     this.elements['start-button'].addEventListener('click', () => onStart(this.getStartOptions()));
-    this.elements['retry-button'].addEventListener('click', () => onStart(this.getStartOptions()));
+    this.elements['retry-button'].addEventListener('click', () => {
+      if (this.activeGameMode === 'story') {
+        if (this.mode === 'dead' && onStoryRetry) onStoryRetry();
+        else onStart({ ...STORY_START_OPTIONS });
+      } else onStart(this.getStartOptions());
+    });
+    this.elements['story-continue'].addEventListener('click', onStoryContinue);
+    this.elements['story-skip'].addEventListener('click', onStorySkip);
+    this.elements['story-panel'].addEventListener('keydown', event => {
+      if (event.key === 'Escape') return;
+      event.stopPropagation();
+      if (event.key !== 'Tab') return;
+      const first = this.elements['story-continue'], last = this.elements['story-skip'];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    });
     this.elements['pause-button'].addEventListener('click', onPause);
     this.elements['resume-button'].addEventListener('click', onPause);
     this.elements['boss-practice'].addEventListener('click', () => {
@@ -77,6 +101,7 @@ export class GameUI {
     this.elements['boss-choice'].addEventListener('change', () => this.updateMenuChoices());
     this.elements['copper-practice-choice'].addEventListener('change', () => this.updateMenuChoices());
     this.elements['mine-practice-choice'].addEventListener('change', () => this.updateMenuChoices());
+    this.elements['hills-practice-choice'].addEventListener('change', () => this.updateMenuChoices());
     this.elements['menu-next'].addEventListener('click', () => this.showMenuStep('arena'));
     this.elements['menu-back'].addEventListener('click', () => this.showMenuStep('mode'));
     for (const id of ['pause-menu', 'end-menu']) this.elements[id].addEventListener('click', () => {
@@ -102,7 +127,7 @@ export class GameUI {
       this.updateWarSelection();
     });
     const triIds = new Set(CREATURE_CATALOG.map(unit => unit.id));
-    const bossIds = new Set(['bonefields', 'colosseum', 'drill-mine'].flatMap(arenaId => availableBossCatalog({ arenaId })).map(unit => unit.id));
+    const bossIds = new Set(['bonefields', 'colosseum', 'drill-mine', 'copper-hills'].flatMap(arenaId => availableBossCatalog({ arenaId })).map(unit => unit.id));
     this.warOptions = new Map();
     for (const label of ['Tri creatures', 'Robots and machines', 'Bosses', 'War guests']) {
       const group = document.createElement('optgroup'); group.label = label;
@@ -172,6 +197,9 @@ export class GameUI {
   }
 
   getStartOptions() {
+    if (this.menuSelection.gameMode === 'story') return { ...STORY_START_OPTIONS };
+    if (this.menuSelection.arenaId === 'copper-hills') return { ...this.menuSelection, colosseumMode: 'copper',
+      practiceType: this.menuSelection.gameMode === 'practice' ? this.elements['hills-practice-choice'].value : 'copper-hill-bot' };
     if (this.menuSelection.arenaId === 'drill-mine') return { ...this.menuSelection, colosseumMode: 'copper',
       practiceType: this.menuSelection.gameMode === 'practice' ? this.elements['mine-practice-choice'].value : 'miner-bot' };
     const copperPractice = this.menuSelection.arenaId === 'colosseum' && this.menuSelection.gameMode === 'practice';
@@ -192,8 +220,10 @@ export class GameUI {
   updateMenuChoices() {
     for (const button of this.modeButtons) this.attribute(button.id, 'aria-pressed', button.dataset.modeChoice === this.menuSelection.gameMode);
     for (const button of this.arenaButtons) this.attribute(button.id, 'aria-pressed', button.dataset.arenaChoice === this.menuSelection.arenaId);
+    const story = this.menuSelection.gameMode === 'story';
     const colosseum = this.menuSelection.arenaId === 'colosseum';
     const mine = this.menuSelection.arenaId === 'drill-mine';
+    const hills = this.menuSelection.arenaId === 'copper-hills';
     const war = this.menuSelection.gameMode === 'war';
     for (const entry of WAR_CATALOG) {
       const unavailable = !!entry.exclusiveArena && entry.exclusiveArena !== this.menuSelection.arenaId;
@@ -205,19 +235,29 @@ export class GameUI {
       }
     }
     const copperPractice = colosseum && this.menuSelection.gameMode === 'practice';
-    this.elements['colosseum-controls'].hidden = !colosseum || war;
+    this.elements['arena-choices'].hidden = story;
+    this.elements['story-briefing'].hidden = !story;
+    this.text('arena-choice-heading', story ? 'Break out. Survive the depths.' : 'Choose your arena.');
+    this.text('menu-next-label', story ? 'VIEW THE STORY' : 'CHOOSE ARENA');
+    this.text('menu-step-label', this.menuStep === 'mode' ? '01 / MODE SELECT' : story ? '02 / STORY BRIEFING' : '02 / ARENA SELECT');
+    this.elements['colosseum-controls'].hidden = story || !colosseum || war;
     this.elements['war-menu-note'].hidden = !war;
     this.elements['copper-practice-controls'].hidden = !copperPractice;
-    this.elements['drill-mine-controls'].hidden = !mine || war;
+    this.elements['drill-mine-controls'].hidden = story || !mine || war;
     this.elements['mine-practice-controls'].hidden = !mine || this.menuSelection.gameMode !== 'practice';
-    this.elements['practice-controls'].hidden = colosseum || mine || this.menuSelection.gameMode !== 'practice';
+    this.elements['copper-hills-controls'].hidden = story || !hills || war;
+    this.elements['hills-practice-controls'].hidden = !hills || this.menuSelection.gameMode !== 'practice';
+    this.elements['practice-controls'].hidden = colosseum || mine || hills || this.menuSelection.gameMode !== 'practice';
     const copperTarget = copperPractice ? ` // ${this.elements['copper-practice-choice'].selectedOptions[0]?.textContent || ''}` : '';
-    const opponent = war ? ' // ANY OPPONENT · TWO ARMIES' : mine
+    const opponent = war ? ' // ANY OPPONENT · TWO ARMIES' : hills
+      ? this.menuSelection.gameMode === 'practice' ? ` // ${this.elements['hills-practice-choice'].selectedOptions[0]?.textContent || ''}` : ' // HILL BOTS + TRAIN CONDUCTORS'
+      : mine
       ? this.menuSelection.gameMode === 'practice' ? ` // ${this.elements['mine-practice-choice'].selectedOptions[0]?.textContent || ''}` : ' // MINERS + DRILL CREATURES'
       : colosseum ? copperTarget || ' // ROBOTS + BOSSES'
       : this.menuSelection.gameMode === 'practice' ? ` // ${this.elements['boss-choice'].selectedOptions[0]?.textContent || ''}` : '';
-    this.text('match-summary', `${MODE_NAMES[this.menuSelection.gameMode]} // ${ARENA_NAMES[this.menuSelection.arenaId]}${opponent}`.toUpperCase());
-    this.text('start-label', war ? 'BUILD YOUR ARMIES' : 'ENTER THE ARENA');
+    this.text('match-summary', story ? 'STORY MODE // COLOSSEUM → DRILL MINE // 12 FIGHTS'
+      : `${MODE_NAMES[this.menuSelection.gameMode]} // ${ARENA_NAMES[this.menuSelection.arenaId]}${opponent}`.toUpperCase());
+    this.text('start-label', story ? 'BEGIN THE STORY' : war ? 'BUILD YOUR ARMIES' : 'ENTER THE ARENA');
   }
 
   showMenuStep(step, focus = true) {
@@ -226,9 +266,11 @@ export class GameUI {
     this.elements['arena-step'].hidden = step !== 'arena';
     this.text('menu-step-label', step === 'mode' ? '01 / MODE SELECT' : '02 / ARENA SELECT');
     this.updateMenuChoices();
-    if (step === 'arena') this.onArenaChange(this.menuSelection.arenaId);
+    const story = this.menuSelection.gameMode === 'story';
+    if (step === 'arena') this.onArenaChange(story ? 'colosseum' : this.menuSelection.arenaId);
     if (focus) {
-      const selected = step === 'mode' ? this.elements[`mode-${this.menuSelection.gameMode}`] : this.elements[`arena-${this.menuSelection.arenaId}`];
+      const selected = step === 'mode' ? this.elements[`mode-${this.menuSelection.gameMode}`]
+        : story ? this.elements['start-button'] : this.elements[`arena-${this.menuSelection.arenaId}`];
       selected.focus({ preventScroll: true });
       selected.scrollIntoView({ block: 'nearest' });
     }
@@ -258,21 +300,26 @@ export class GameUI {
 
   render(state) {
     this.renderOctoChat(state);
+    this.renderStory(state);
     const entrance = state.ultraEncounter && !state.ultraEncounter.complete && ['playing', 'paused'].includes(state.mode);
     this.update('hidden:ultra-camera', !entrance, hidden => { this.elements['ultra-camera'].hidden = hidden; });
     this.text('ultra-camera', state.ultraEncounter?.followCamera ? 'FREE LOOK · C' : 'FOLLOW ENTRANCE · C');
     this.attribute('ultra-camera', 'aria-pressed', Boolean(entrance && state.ultraEncounter.followCamera));
     const { mode, player, wave, enemies, score, kills } = state;
     const gameMode = mode === 'menu' ? this.menuSelection?.gameMode || state.gameMode || 'endless' : state.gameMode || (state.practice ? 'practice' : 'endless');
+    this.activeGameMode = gameMode;
     if (gameMode === 'war' && mode !== 'menu') { this.renderWar(state); return; }
     this.attribute('interface', 'data-war-player', false);
     this.renderOcto(state);
     for (const id of ['war-setup', 'war-battle-hud', 'war-result', 'war-spectator-help']) this.update(`hidden:${id}`, true, hidden => { this.elements[id].hidden = hidden; });
-    const arenaId = mode === 'menu' ? this.menuSelection?.arenaId || state.arenaId : state.arenaId;
+    const arenaId = mode === 'menu' ? gameMode === 'story' ? 'colosseum' : this.menuSelection?.arenaId || state.arenaId : state.arenaId;
     const colosseum = arenaId === 'colosseum';
     const mine = arenaId === 'drill-mine';
-    const copper = colosseum || mine;
+    const hills = arenaId === 'copper-hills';
+    const copper = colosseum || mine || hills;
     const survival = gameMode === 'survival';
+    const story = gameMode === 'story' && state.story;
+    const storyView = storyPresentation(story);
     const bosses = availableBossCatalog({ arenaId: arenaId || 'bonefields', colosseumMode: 'copper' });
     const eligibleBoss = enemy => enemy.boss && enemy.hp > 0 && bosses.some(entry => entry.id === enemy.type);
     const boss = enemies.find(enemy => enemy.type === 'mech-spider-tank-ultra' && eligibleBoss(enemy))
@@ -286,10 +333,12 @@ export class GameUI {
     this.attribute('interface', 'data-game-mode', gameMode);
     this.attribute('interface', 'data-arena', arenaId || 'bonefields');
     this.renderArenaIdentity(state, arenaId);
-    this.text('wave-label', mode === 'menu' ? this.menuStep === 'arena' ? 'CHOOSE YOUR ARENA' : 'CHOOSE YOUR MODE'
+    this.text('wave-label', mode === 'menu' ? this.menuStep === 'arena' ? gameMode === 'story' ? 'YOUR STORY BEGINS' : 'CHOOSE YOUR ARENA' : 'CHOOSE YOUR MODE'
+      : story ? `STORY // ${storyView.chapterLabel.split(' // ')[0]} · ${storyView.levelLabel}`.toUpperCase()
       : survival ? `SURVIVED ${clock(state.survival?.elapsed ?? state.elapsed)}` : `WAVE ${String(wave).padStart(3, '0')} // ${gameMode === 'practice' ? 'PRACTICE' : 'ENDLESS'}`);
     let encounterLabel;
-    if (mode === 'menu') encounterLabel = 'FOUR MODES · THREE BATTLEFIELDS';
+    if (mode === 'menu') encounterLabel = gameMode === 'story' ? 'A CAPTIVE’S ESCAPE · TWO CHAPTERS' : 'FIVE MODES · FOUR BATTLEFIELDS';
+    else if (story) encounterLabel = `${storyView.levelLabel} · ${story.levelName}`.toUpperCase();
     else if (gameMode === 'practice') encounterLabel = state.practiceTarget === 'mech-spider-tank-ultra'
       ? 'ULTRA PRACTICE · FACTORIES ACTIVE' : 'SOLO PRACTICE · NO EXTRA SPAWNS';
     else if (survival) {
@@ -300,17 +349,21 @@ export class GameUI {
       const nextMineLevel = Math.min(spiderLevel, walkerLevel, mineBossLevel);
       const mineBossName = mineBossLevel === nextMineLevel ? 'MEGA DRILL'
         : walkerLevel === nextMineLevel ? spiderLevel === nextMineLevel ? 'SPIDER + WALKER' : 'MINE WALKER' : 'SPIDER DRONE';
-      const countdown = mine ? `${mineBossName} · THREAT ${nextMineLevel}`
+      const nextHoundLevel = (state.survival?.lastHoundLevel || 0) + 5;
+      const countdown = hills ? `GIANT HOUND · THREAT ${nextHoundLevel}` : mine ? `${mineBossName} · THREAT ${nextMineLevel}`
         : colosseum ? `TRON IN ${Math.ceil(state.survival?.nextTronIn ?? 60)}s`
         : `BOSS IN ${Math.ceil(state.survival?.nextBossIn ?? 60)}s`;
       encounterLabel = `THREAT ${state.survival?.level || 1} · ${boss ? 'BOSS ACTIVE' : countdown}`;
-    } else if (mine) encounterLabel = boss ? `${boss.type === 'copper-spider-drone' ? 'SPIDER DRONE' : boss.type === 'copper-mine-walker' ? 'MINE WALKER' : 'MEGA DRILL'} ACTIVE` : `TUNNEL ASSAULT · ${nextMineBossName} WAVE ${String(nextMineWave).padStart(3, '0')}`;
+    } else if (hills) encounterLabel = boss ? 'GIANT COPPER HOUND ACTIVE' : `GIANT HOUND AT WAVE ${String(nextBossWave).padStart(3, '0')}`;
+    else if (mine) encounterLabel = boss ? `${boss.type === 'copper-spider-drone' ? 'SPIDER DRONE' : boss.type === 'copper-mine-walker' ? 'MINE WALKER' : 'MEGA DRILL'} ACTIVE` : `TUNNEL ASSAULT · ${nextMineBossName} WAVE ${String(nextMineWave).padStart(3, '0')}`;
     else if (colosseum) encounterLabel = `ROBOTS · ${boss ? 'BOSS ACTIVE' : `TRON AT LEVEL ${String((Math.floor(wave / 3) + 1) * 3).padStart(3, '0')}`}`;
     else encounterLabel = boss ? 'BOSS ENCOUNTER' : `NEXT BOSS · WAVE ${String(nextBossWave).padStart(3, '0')}`;
     if (state.ultraEncounter && !state.ultraEncounter.complete) encounterLabel = `FINAL MINE ENTRANCE · ${state.ultraEncounter.stage.replaceAll('-', ' ').toUpperCase()}`;
     else if (boss?.type === 'mech-spider-tank-ultra') encounterLabel = 'MECH SPIDER TANK ULTRA · FINAL MINE BOSS';
+    const trainWarning = trainAlert(state);
+    if (trainWarning) encounterLabel = trainWarning;
     this.text('next-boss', encounterLabel);
-    this.text('objective-text', boss?.ultra?.phase === 'down' && mode === 'playing'
+    this.text('objective-text', trainWarning || houndInterior(state) || (boss?.ultra?.phase === 'down' && mode === 'playing'
       ? `DRILL ARM DOWN · ${Math.ceil(boss.ultra.phaseTime)}s · WALK ONTO THE ARM TO BOARD`
       : mode === 'playing' && state.projectiles?.some(bolt => bolt.kind === ULTRA_ROOF_MISSILE_KIND)
       ? 'ROOF MISSILES · LEAVE THE MARKED AREAS OR USE COVER'
@@ -318,9 +371,10 @@ export class GameUI {
       ? `${state.ultraEncounter.stage.replaceAll('-', ' ').toUpperCase()} · KEEP TO THE ISLAND · C: CAMERA`
       : player.mineWalkerClimb && mode === 'playing'
       ? `CLIMBING ${Math.round(player.elevation * 10) / 10} M · W / ↑ UP · S / ↓ DOWN · SPACE LET GO`
+      : story && mode === 'playing' ? storyView.objective
       : mode === 'menu' ? 'CHOOSE YOUR FIGHT. CHOOSE YOUR GROUND.' : mode === 'playing'
       ? `${enemies.length} ${copper ? `${enemies.length === 1 ? 'ROBOT' : 'ROBOTS'} ${survival ? 'HUNTING YOU · KEEP MOVING' : 'REMAINING'}` : survival ? 'TRI HUNTING YOU · KEEP MOVING' : 'HOSTILES REMAINING · CUT WHERE YOU AIM'}`
-      : mode === 'upgrade' ? 'CHOOSE YOUR NEXT ADVANTAGE.' : mode === 'dead' ? 'BLADE UNIT LOST. TRY AGAIN.' : 'COMBAT PAUSED.');
+      : mode === 'upgrade' ? 'CHOOSE YOUR NEXT ADVANTAGE.' : mode === 'dead' ? 'BLADE UNIT LOST. TRY AGAIN.' : mode === 'victory' ? 'STORY COMPLETE.' : 'COMBAT PAUSED.'));
     this.renderVitals(player);
     this.text('score-value', String(score).padStart(6, '0'));
     this.text('kill-value', String(kills));
@@ -339,6 +393,16 @@ export class GameUI {
       this.attribute('boss-meter', 'aria-valuenow', Math.round(health));
       this.attribute('boss-meter', 'aria-valuetext', `${name}: ${Math.ceil(boss.hp)} of ${boss.maxHp} health${boss.shielded ? ', shielded' : ''}`);
     }
+  }
+
+  renderStory(state) {
+    const cinematic = state.gameMode === 'story' && state.mode === 'cinematic' && Boolean(state.story?.scene);
+    this.update('hidden:story-panel', !cinematic, hidden => { this.elements['story-panel'].hidden = hidden; });
+    if (!cinematic) return;
+    const view = storyPresentation(state.story);
+    this.text('story-chapter', view.chapterLabel.toUpperCase());
+    this.text('story-title', view.title);
+    this.text('story-caption', view.caption);
   }
 
   renderVitals(player, label = 'FIGHTER 01') {
@@ -376,7 +440,8 @@ export class GameUI {
     this.attribute('interface', 'data-arena', arenaId);
     this.renderArenaIdentity(state, arenaId);
     this.text('wave-label', setup ? 'WAR MODE // DEPLOYMENT' : possessed ? 'WAR MODE // PLAYER' : 'WAR MODE // SPECTATING');
-    this.text('next-boss', setup ? 'BUILD BLUE AND RED ARMIES' : finished ? 'BATTLE COMPLETE' : mode === 'paused' ? 'BATTLE PAUSED' : 'LET THE ARMIES FIGHT');
+    this.text('next-boss', trainAlert(state) || (possessed ? houndInterior(state) : null)
+      || (setup ? 'BUILD BLUE AND RED ARMIES' : finished ? 'BATTLE COMPLETE' : mode === 'paused' ? 'BATTLE PAUSED' : 'LET THE ARMIES FIGHT'));
     for (const [id, visible] of [['war-setup', setup], ['war-battle-hud', !setup], ['war-result', finished], ['war-spectator-help', mode === 'playing' && !possessed]]) {
       this.update(`hidden:${id}`, !visible, hidden => { this.elements[id].hidden = hidden; });
     }
@@ -516,36 +581,53 @@ export class GameUI {
     const { mode } = state;
     this.mode = mode;
     document.body.dataset.mode = mode;
-    const panels = { menu: 'menu-panel', paused: 'pause-panel', upgrade: 'upgrade-panel', dead: 'end-panel' };
+    const panels = { menu: 'menu-panel', paused: 'pause-panel', upgrade: 'upgrade-panel', dead: 'end-panel', victory: 'end-panel' };
     for (const id of ['menu-panel', 'pause-panel', 'upgrade-panel', 'end-panel']) this.elements[id].hidden = id !== panels[mode];
-    this.elements.overlay.hidden = ['playing', 'war-setup', 'war-result'].includes(mode);
+    this.elements.overlay.hidden = ['playing', 'cinematic', 'war-setup', 'war-result'].includes(mode);
     this.elements['pause-button'].hidden = mode !== 'playing' && mode !== 'paused';
     this.elements['pause-button'].setAttribute('aria-label', mode === 'paused' ? 'Resume game' : 'Pause game');
     if (mode === 'menu') this.showMenuStep('mode', false);
     if (mode === 'upgrade') {
       const survival = state.gameMode === 'survival';
-      this.text('upgrade-eyebrow', survival ? `THREAT ${state.survival?.level ?? state.wave} REACHED` : `WAVE ${String(state.wave).padStart(3, '0')} CLEARED`);
-      this.text('upgrade-instruction', survival ? 'Choose one upgrade, then continue surviving. Time is paused.' : 'Choose one module, then return to the fight.');
+      const story = state.gameMode === 'story' && state.story;
+      this.text('upgrade-eyebrow', story ? `${storyPresentation(story).levelLabel} CLEARED`.toUpperCase()
+        : survival ? `THREAT ${state.survival?.level ?? state.wave} REACHED` : `WAVE ${String(state.wave).padStart(3, '0')} CLEARED`);
+      this.text('upgrade-instruction', story ? 'Choose one module before the next story fight. Your progress is safe while you choose.'
+        : survival ? 'Choose one upgrade, then continue surviving. Time is paused.' : 'Choose one module, then return to the fight.');
       this.renderUpgrades(state.upgrades);
     }
     if (mode === 'paused') {
       const survival = state.gameMode === 'survival';
       const war = state.gameMode === 'war';
+      const story = state.gameMode === 'story' && state.story;
       const possessed = war && state.war?.playerActive === true;
-      this.text('pause-description', possessed ? 'Fight for your army with all permanent upgrades maxed. Inspect your loadout, then resume the battle.' : war ? 'The armies are paused. Resume to keep watching or return to the mode menu.' : survival ? 'Choose an upgrade every 30 seconds. Time pauses while you choose, then the fight continues.' : 'Inspect your installed modules. Resume when ready.');
+      this.text('pause-description', story?.scene ? 'The scene is paused. Resume to continue your escape from this moment.'
+        : story ? `${storyPresentation(story).chapterLabel} · ${storyPresentation(story).levelLabel}: ${story.levelName}. Inspect your modules, then resume this fight.`
+        : possessed ? 'Fight for your army with all permanent upgrades maxed. Inspect your loadout, then resume the battle.' : war ? 'The armies are paused. Resume to keep watching or return to the mode menu.' : survival ? 'Choose an upgrade every 30 seconds. Time pauses while you choose, then the fight continues.' : 'Inspect your installed modules. Resume when ready.');
+      this.text('resume-label', story?.scene ? 'CONTINUE THE SCENE' : 'BACK TO THE FIGHT');
       this.text('pause-upgrades-title', 'UPGRADES INSTALLED');
       if (!war || possessed) this.renderLoadout(state);
       this.elements['tri-field-guide'].hidden = state.arenaId !== 'bonefields';
     }
-    if (mode === 'dead') {
-      this.text('end-eyebrow', 'FIGHTER DOWN');
+    if (mode === 'dead' || mode === 'victory') {
+      const story = state.gameMode === 'story' && state.story;
+      const victory = mode === 'victory';
+      this.text('end-eyebrow', victory ? 'STORY COMPLETE' : 'FIGHTER DOWN');
       const title = this.elements['end-title'];
       const colosseum = state.arenaId !== 'bonefields';
-      title.replaceChildren(document.createTextNode(colosseum ? 'THE ROBOTS' : 'THE TRI'), document.createElement('br'));
-      const accent = document.createElement('em');
-      accent.textContent = 'PREVAIL.';
-      title.append(accent);
-      this.text('end-description', state.gameMode === 'survival' ? `You survived ${clock(state.survival?.elapsed ?? state.elapsed)} and defeated ${state.kills} ${colosseum ? 'robots' : 'Tri'}. How long can you last next time?` : `You held the line until wave ${state.wave}. The arena awaits your return.`);
+      if (story) this.text('end-title', victory ? 'YOU MADE IT.' : 'RISE AGAIN.');
+      else {
+        this.lastValues.delete('text:end-title');
+        title.replaceChildren(document.createTextNode(colosseum ? 'THE ROBOTS' : 'THE TRI'), document.createElement('br'));
+        const accent = document.createElement('em');
+        accent.textContent = 'PREVAIL.';
+        title.append(accent);
+      }
+      this.text('end-description', story ? victory
+        ? 'You escaped the Colosseum, survived the drone’s fall, and cleared the Drill Mine. Both chapters and all 12 fights are complete.'
+        : `${storyPresentation(story).chapterLabel} · ${storyPresentation(story).levelLabel}: ${story.levelName}. Retry this fight with your installed modules and earlier progress intact.`
+        : state.gameMode === 'survival' ? `You survived ${clock(state.survival?.elapsed ?? state.elapsed)} and defeated ${state.kills} ${colosseum ? 'robots' : 'Tri'}. How long can you last next time?` : `You held the line until wave ${state.wave}. The arena awaits your return.`);
+      this.text('retry-label', victory ? 'PLAY STORY AGAIN' : story ? 'RETRY THIS FIGHT' : 'ENTER AGAIN');
       this.text('end-score', String(state.score).padStart(6, '0'));
       this.text('end-kills', String(state.kills));
       this.text('end-time', `${Math.floor(state.elapsed / 60)}:${String(Math.floor(state.elapsed % 60)).padStart(2, '0')}`);
@@ -555,7 +637,8 @@ export class GameUI {
       : mode === 'playing' ? this.elements.arena
       : mode === 'paused' ? this.elements['resume-button']
       : mode === 'upgrade' ? this.elements['upgrade-options'].querySelector('button:not([disabled])')
-      : mode === 'dead' ? this.elements['retry-button'] : null;
+      : mode === 'dead' || mode === 'victory' ? this.elements['retry-button']
+      : mode === 'cinematic' ? this.elements['story-continue'] : null;
     const warFocus = mode === 'war-setup' ? this.elements['war-unit'] : mode === 'war-result' ? this.elements['war-rematch'] : focusTarget;
     if (!this.octoChatOpen) warFocus?.focus({ preventScroll: true });
     if (mode === 'war-setup' && !this.octoChatOpen) warFocus?.scrollIntoView({ block: 'nearest' });
@@ -605,7 +688,7 @@ export class GameUI {
     if (!installed.length) {
       const empty = document.createElement('span');
       empty.className = 'loadout-empty';
-      empty.textContent = 'NO MODULES INSTALLED — CLEAR A WAVE TO UPGRADE';
+      empty.textContent = state.gameMode === 'story' ? 'NO MODULES INSTALLED — CLEAR A FIGHT TO UPGRADE' : 'NO MODULES INSTALLED — CLEAR A WAVE TO UPGRADE';
       installed.push(empty);
     }
     if (levels.repair > 0) {

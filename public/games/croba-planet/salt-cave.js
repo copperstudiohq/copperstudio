@@ -1,4 +1,5 @@
 import {EYE_HEIGHT,WATER_LEVEL} from './terrain.js';
+import {WESTERN_SALT_CAVE_HALLS,WESTERN_SALT_CAVE_BOUNDS,WESTERN_SALT_CAVE_GRID,SALT_CAVE_GRID_JOIN_X,westernSaltCaveField} from './salt-cave-extension.js';
 
 /** Fixed, flooded passage beneath Shell Field's northern cliff and geyser #1.
  * Coordinates and dimensions are simulation units (25 = one metre). */
@@ -31,16 +32,18 @@ export function saltShaftClearance(x,y){
  return distance;
 }
 /** Two looping halls and a side gallery join the main chamber without wall caps. */
-export const SALT_CAVE_HALLS=Object.freeze([
+export const ORIGINAL_SALT_CAVE_HALLS=Object.freeze([
  [[5130,-11980],[4480,-12180],[4230,-12600],[4460,-13020],[5210,-13280]],
  [[5120,-11920],[5810,-12170],[6100,-12670],[5900,-13150],[5150,-13550]],
  [[5990,-13020],[6240,-13300],[6040,-13570]],
 ].map(hall=>Object.freeze(hall.map(Object.freeze))));
+export const SALT_CAVE_HALLS=Object.freeze([...ORIGINAL_SALT_CAVE_HALLS,...WESTERN_SALT_CAVE_HALLS.map(hall=>hall.path)]);
+export const SALT_CAVE_BOUNDS=Object.freeze({minX:WESTERN_SALT_CAVE_BOUNDS.minX,maxX:6500,minY:WESTERN_SALT_CAVE_BOUNDS.minY,maxY:SALT_CAVE.mouthY});
 export const SALT_CAVE_GRID=25;
-export function saltCaveField(x,y){
+function originalSaltCaveField(x,y){
  const s=saltCaveStation(Math.max(SALT_CAVE.endY,Math.min(SALT_CAVE.mouthY,y)));
  let clearance=s.width-Math.abs(x-s.x);
- for(const hall of SALT_CAVE_HALLS)for(let i=1;i<hall.length;i++){
+ for(const hall of ORIGINAL_SALT_CAVE_HALLS)for(let i=1;i<hall.length;i++){
   const a=hall[i-1],b=hall[i],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));
   const width=145+20*Math.sin((i+t)*Math.PI*.7)**2;
   clearance=Math.max(clearance,width-Math.hypot(x-a[0]-dx*t,y-a[1]-dy*t));
@@ -51,14 +54,33 @@ export function saltCaveField(x,y){
  const roof=s.roof-260*edge**2+(y>=-11485&&y<=-11298?-3:noise*5);
  return {floor:s.floor+60*edge**4+noise*3,roof,clearance};
 }
+/** The original field is unchanged except for the small open western join.
+ * Interior original floor/roof samples stay exact; outside the old wall a
+ * short blend forms a continuous stone throat into the new mineral halls.
+ */
+export function saltCaveField(x,y){
+ const original=originalSaltCaveField(x,y),western=westernSaltCaveField(x,y);
+ if(western.clearance<=original.clearance)return original;
+ const t=Math.max(0,Math.min(1,-original.clearance/50)),blend=t*t*(3-2*t);
+ return{floor:mix(original.floor,western.floor,blend),roof:mix(original.roof,western.roof,blend),clearance:western.clearance};
+}
 const nodes=new Map();
 export function saltCaveMeshNode(x,y){
- const key=`${x}:${y}`;let q=nodes.get(key);if(!q){q=saltCaveField(x,y);nodes.set(key,q);}return q;
+ const key=`${x}:${y}`;let q=nodes.get(key);
+ if(!q){
+  if(x===SALT_CAVE_GRID_JOIN_X&&y%WESTERN_SALT_CAVE_GRID!==0){
+   const y0=Math.floor(y/WESTERN_SALT_CAVE_GRID)*WESTERN_SALT_CAVE_GRID,t=(y-y0)/WESTERN_SALT_CAVE_GRID;
+   const a=saltCaveMeshNode(x,y0),b=saltCaveMeshNode(x,y0+WESTERN_SALT_CAVE_GRID);q={};
+   for(const name of['floor','roof','clearance'])q[name]=mix(a[name],b[name],t);
+  }else q=saltCaveField(x,y);
+  nodes.set(key,q);
+ }
+ return q;
 }
 /** Collision interpolates the same grid triangles as the visible shell. */
 export function saltCaveSection(x,y){
- if(y>SALT_CAVE.mouthY||y<SALT_CAVE.endY||x<3900||x>6500)return null;
- const step=SALT_CAVE_GRID,x0=Math.floor(x/step)*step,y0=Math.floor(y/step)*step,u=(x-x0)/step,v=(y-y0)/step;
+ if(y>SALT_CAVE_BOUNDS.maxY||y<SALT_CAVE_BOUNDS.minY||x<SALT_CAVE_BOUNDS.minX||x>SALT_CAVE_BOUNDS.maxX)return null;
+ const step=x<SALT_CAVE_GRID_JOIN_X?WESTERN_SALT_CAVE_GRID:SALT_CAVE_GRID,x0=Math.floor(x/step)*step,y0=Math.floor(y/step)*step,u=(x-x0)/step,v=(y-y0)/step;
  const a=saltCaveMeshNode(x0,y0),c=saltCaveMeshNode(x0+step,y0+step),b=u>=v?saltCaveMeshNode(x0+step,y0):saltCaveMeshNode(x0,y0+step),w=u>=v?[1-u,u-v,v]:[1-v,v-u,u];
  const q={};for(const key of['floor','roof','clearance'])q[key]=a[key]*w[0]+b[key]*w[1]+c[key]*w[2];
  q.ceiling=saltShaftClearance(x,y)>=0?Infinity:q.roof;return q;

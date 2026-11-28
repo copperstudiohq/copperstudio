@@ -1,4 +1,5 @@
 import {initializeCaveWorms,updateCaveWorms} from './cave-sand-worms.js';
+import {initializeCliffwings,updateCliffwings} from './cliffwings.js';
 import {getSaltCave,stepSaltCavePlayer} from './salt-cave.js';
 import {saltSeepExposure} from './salt-cave-seeps.js';
 import {initializeEquipment,updateEquipment,nearbyCopperCargo,interactCopperCargo} from './copper-yoyo.js';
@@ -14,6 +15,7 @@ import {updateWoodlons,resolveWoodlonBodies} from './woodlons.js';
 import {getBasinCave,basinCaveBarrier,stepBasinCavePlayer,playerIsUnderwater} from './basin-caves.js';
 import { initializeRedFish, updateRedFish } from './red-fish.js';
 import {initializeTuskjawSharks,updateTuskjawSharks} from './tuskjaw-shark.js';
+import {initializeOceanHunters,updateOceanHunters,resolveOceanHunterMovement} from './ocean-hunter.js';
 import {updatePenguins,resolvePenguinBodies} from './alien-penguins.js';
 import {initializePenguinNests,clearPenguinDefense} from './penguin-nests.js';
 import {initializePenguinBrood} from './penguin-lifecycle.js';
@@ -91,9 +93,11 @@ export function createWorld() {
   initializePenguinBrood(world);
   initializeRedFish(world);
   initializeTuskjawSharks(world);
+  initializeOceanHunters(world);
   initializeSulfurLizards(world);
   initializeSandWorms(world);
   initializeCaveWorms(world);
+  initializeCliffwings(world);
   for(const hunter of world.centipedes)groundCentipedeStart(hunter,world.platforms);
   initializeHogwongHunters(world);
   return initializeWildlifeLifecycle(world);
@@ -116,7 +120,7 @@ export function getPlatformAt(world, x, y) {
 /** Finite undersides and steep cliff faces remain solid without acting as
  * standing floors. The separate body sweep owns their side/head contacts. */
 function orangeCliffSupport(world,x,y){
-  const surface=getOrangeCliffSurface(x,y,world.borders);
+  const surface=getOrangeCliffSurface(x,y,world.borders,world.player?.z);
   if(!surface||surface.normal.z<1/Math.sqrt(1+.65*.65))return null;
   return Number.isFinite(surface.low)&&world.player?.z<surface.low-1e-6?null:surface;
 }
@@ -369,6 +373,7 @@ function rescue(world, reason = "Oxygen depleted") {
   resetTreeStalkers(world);
   clearPenguinDefense(world);
   clearSandWormHunt(world);
+  initializeOceanHunters(world);
   Object.assign(world.player, {
     x: world.spawn?.x ?? 0,
     y: world.spawn?.y ?? 50,
@@ -567,14 +572,17 @@ export function updateWorld(world, input, dt, options = {}) {
   updateCrabMovement(world, delta);
   updateRedFish(world, delta);
   updateCaveWorms(world);
+  updateCliffwings(world,delta);
   world.noticeTime = Math.max(0, world.noticeTime - delta);
 
   if(world.sandWormEncounter){
+    updateOceanHunters(world,delta,options);
     const eaten=updateSandWormEncounter(world,delta);updateBestiary(world);
     if(eaten)rescue(world,'Eaten by the Crobonic Artic Sulfur Worm');return;
   }
 
   if (world.treeStalkerEncounter) {
+    updateOceanHunters(world,delta,options);
     const drained = updateTreeStalkerEncounter(world, delta);
     updateBestiary(world);
     if (drained) rescue(world, "Drained by a Tree Stalker");
@@ -582,6 +590,7 @@ export function updateWorld(world, input, dt, options = {}) {
   }
 
   if (world.centipedeEncounter) {
+    updateOceanHunters(world,delta,options);
     updateFauna(world, delta);
     updateSquids(world, delta);
     const eaten = updateCentipedeEncounter(world, delta);
@@ -593,6 +602,7 @@ export function updateWorld(world, input, dt, options = {}) {
   // The gripping tentacle owns movement until the brief feeding sequence ends.
   // Menu/bestiary pause still freezes this branch by withholding simulation ticks.
   if (world.squidEncounter) {
+    updateOceanHunters(world,delta,options);
     updateFauna(world, delta);
     updateSquids(world, delta);
     const eaten = updateAdultSquids(world, delta);
@@ -674,6 +684,7 @@ export function updateWorld(world, input, dt, options = {}) {
     resolveSulfurLizardBodies(world,getWildlifeRenderPopulation(world,'sulfur-lizard'));
     resolveSandWormBodies(world);
     Object.assign(player, resolveSquidMovement(world, beforeMovement, player));
+    Object.assign(player,resolveOceanHunterMovement(world,beforeMovement,player));
     Object.assign(player,resolveWorldRockMovement(beforeMovement,player,EYE_HEIGHT,PLAYER_RADIUS,activeWorldRocks(world).rocks));
     Object.assign(player,resolveStructureMovement(world,beforeMovement,player));
     const cliffCandidateZ=player.z;
@@ -762,6 +773,8 @@ export function updateWorld(world, input, dt, options = {}) {
   if (bitten) announce(world,"Frost Hound bite! Leave the orange grass field or surface to escape.");
   const sharkBitten=updateTuskjawSharks(world,delta,options);
   if(sharkBitten)announce(world,'Crobonic Tuskon bite! Swim away from its jaws.');
+  const oceanHunterBitten=updateOceanHunters(world,delta,options);
+  if(oceanHunterBitten)announce(world,'Crobon Whale bite! Leave the Blue Ocean to break its hunt.');
   if(world.sandWormThreat?.active)world.threat={...world.sandWormThreat};
   const stung = applyLanternStings(world,delta,options.reducedMotion);
   if (stung) announce(world,"Giant lantern jellyfish sting! Move away from its trailing stingers.");
@@ -789,7 +802,7 @@ export function updateWorld(world, input, dt, options = {}) {
   if (nearHeat && player.health > 0 && player.hunger > 0)
     player.health = Math.min(100, player.health + 6 * delta);
   if (player.oxygen <= 0) rescue(world);
-  else if (player.health <= 0) rescue(world, player.hunger<=0 ? "Starvation" : sulfurBurned ? "Burned by a hot sulfur seep" : wormBitten ? "Bitten by the Crobonic Artic Sulfur Worm" : penguinBitten ? "Driven off by nesting Crobon Birds" : voidBitten ? "Bitten by a Void Fish" : bitten ? "Bitten by a Frost Hound" : sharkBitten ? "Bitten by a Crobonic Tuskon" : stung ? "Stung by a giant lantern jellyfish" : "Suit breached by an ice centipede");
+  else if (player.health <= 0) rescue(world, player.hunger<=0 ? "Starvation" : sulfurBurned ? "Burned by a hot sulfur seep" : wormBitten ? "Bitten by the Crobonic Artic Sulfur Worm" : penguinBitten ? "Driven off by nesting Crobon Birds" : voidBitten ? "Bitten by a Void Fish" : bitten ? "Bitten by a Frost Hound" : sharkBitten ? "Bitten by a Crobonic Tuskon" : oceanHunterBitten ? "Bitten by a Crobon Whale" : stung ? "Stung by a giant lantern jellyfish" : "Suit breached by an ice centipede");
 }
 
 /** @param {World} world @returns {Discovery | undefined} */
@@ -843,6 +856,7 @@ export function interact(world) {
 /** Reset in place so the renderer can retain its world reference. @param {World} world @returns {World} */
 export function resetWorld(world) {
   Object.assign(world, createWorld());
+  initializeOceanHunters(world);
   initializeWildlifeLifecycle(world);
   return world;
 }

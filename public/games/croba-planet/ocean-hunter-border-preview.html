@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Beyond the Border · Croba Planet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#061b29;color:#edf7fa;font:16px/1.4 system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh;touch-action:none}header,footer{position:fixed;left:0;right:0;padding:18px 22px;z-index:2;pointer-events:none}header{top:0;background:linear-gradient(#051827ef,transparent)}footer{bottom:0;background:linear-gradient(transparent,#051827ef)}h1{font-size:clamp(23px,3vw,32px);margin:0 0 6px}p{margin:5px 0;color:#c0d8e1}.controls,.swim{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;pointer-events:auto}button,a{font:inherit;border:1px solid #81a8b7;color:#edf8fa;background:#0c2b3eea;padding:9px 13px;border-radius:8px;text-decoration:none;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #f5bb88;outline-offset:3px}.swim{justify-content:flex-end}#error{color:#ffbaa8}@media(max-width:600px){header,footer{padding:12px}button,a{font-size:14px;padding:8px 10px}.hint{font-size:14px}}
+</style></head><body><header><h1>CROBA PLANET · Beyond the border</h1><p id="location">Crobon Whale encounter · You are outside the stone border.</p><div class="controls"><button id="reset">Teleport behind border</button><button id="leave">Leave Blue Ocean</button><button id="pause" aria-pressed="false">Pause</button><a href="./ocean-hunter-preview.html">See model</a><a href="./">Play Croba</a></div></header>
+<canvas id="world" aria-label="Crobon Whale encounter beyond the actual stone border"></canvas><footer><p id="status" role="status">Preparing the encounter…</p><p class="hint">WASD swim · Drag to look · Space / C rise and dive</p><div class="swim"><button id="track" aria-pressed="true">Tracking whale</button><button data-key="KeyW" aria-label="Swim forward">Forward</button><button data-key="KeyS" aria-label="Swim backward">Back</button><button data-key="KeyA" aria-label="Swim left">Left</button><button data-key="KeyD" aria-label="Swim right">Right</button><button data-key="Space" aria-label="Rise">Rise</button><button data-key="KeyC" aria-label="Dive">Dive</button></div><p id="error" role="alert"></p></footer>
+<script type="module">
+import {Scene} from './scene.js';
+import {createWorld,SURFACE_FEET,EYE_HEIGHT} from './world.js';
+import {initializeOceanHunters,updateOceanHunters,resolveOceanHunterMovement} from './ocean-hunter.js';
+import {movementFromView,rotateLook} from './controls.js';
+import {getWorldBiome} from './biomes.js';
+import {isInsidePerimeter} from './world-perimeter.js';
+import {getSeabedHeight} from './seabed.js';
+const canvas=document.querySelector('#world'),status=document.querySelector('#status'),keys=new Set(),look={yaw:Math.PI/2,pitch:-.02};
+let world,scene,frame=0,last=0,running=true,drag=null,caught=false,tracking=true;
+function draw(dt=0){
+ const a=world.oceanHunters[0];
+ if(tracking&&a){const dx=a.x-world.player.x,dy=a.y-world.player.y;
+  look.yaw=Math.atan2(dx,-dy);look.pitch=Math.atan2(a.z-world.player.z-EYE_HEIGHT,Math.hypot(dx,dy));}
+ scene.setLook(look.yaw,look.pitch);scene.draw(world,world.elapsed,dt,false);
+ const distance=a?Math.hypot(a.x-world.player.x,a.y-world.player.y,a.z-world.player.z)/25:null;
+ const outside=!isInsidePerimeter('main',world.player.x,world.player.y);
+ document.querySelector('#location').textContent=outside?'Crobon Whale encounter · You are outside the stone border.':'You have left the Blue Ocean. The Crobon Whale will retreat.';
+ status.textContent=caught?'Caught by the Crobon Whale · Teleport behind the border to try again':
+  `${outside?'Outside the border':'Safe biome'} · Suit ${Math.round(world.player.health)}% · ${a?`${a.mode} · ${distance.toFixed(1)} m away`:'Whale gone'}${running?'':' · Paused'}`;
+ status.dataset.preview=JSON.stringify({outside,biome:getWorldBiome(world,world.player.x,world.player.y,true),health:world.player.health,count:world.oceanHunters.length,mode:a?.mode??null,speed:a?.speed??0,distance,elapsed:world.elapsed,calls:scene.renderer.info.render.calls,triangles:scene.renderer.info.render.triangles,
+  hunterVisible:scene.oceanHunters?.root.visible,hunterPose:a?{x:a.x,y:a.y,z:a.z,heading:a.heading}:null,camera:scene.camera.position.toArray(),look:{...look}});
+}
+function teleport(){
+ initializeOceanHunters(world,{random:()=>.99});
+ Object.assign(world.player,{x:9500,y:0,z:-600,heading:0,health:100,swimming:true,underwater:true,jumping:false});
+ world.biome='blue-ocean';world.elapsed=0;look.yaw=Math.PI/2;look.pitch=-.02;caught=false;setTracking(true);
+ updateOceanHunters(world,1/30);draw();
+}
+function step(dt){
+ const p=world.player,before={x:p.x,y:p.y,z:p.z},movement=movementFromView(Number(keys.has('KeyD'))-Number(keys.has('KeyA')),Number(keys.has('KeyW'))-Number(keys.has('KeyS')),look.yaw);
+ if(keys.has('ArrowLeft'))look.yaw-=dt*1.5;if(keys.has('ArrowRight'))look.yaw+=dt*1.5;
+ const candidate={x:p.x+movement.x*110*dt,y:p.y+movement.y*110*dt,z:p.z+(Number(keys.has('Space'))-Number(keys.has('KeyC')))*90*dt};
+ // This isolated encounter starts beyond the wall. Its controls keep that
+ // preview pose on the ocean side; the game's shared border is unchanged.
+ if(!isInsidePerimeter('main',candidate.x,candidate.y)&&getWorldBiome(world,candidate.x,candidate.y,true)==='blue-ocean'){
+  candidate.z=Math.max(getSeabedHeight(candidate.x,candidate.y)+8,Math.min(SURFACE_FEET,candidate.z));
+  Object.assign(p,resolveOceanHunterMovement(world,before,candidate));
+ }
+ p.heading=look.yaw-Math.PI/2;world.elapsed+=dt;
+ updateOceanHunters(world,dt);
+ if(p.health<=0){caught=true;running=false;document.querySelector('#pause').textContent='Resume';document.querySelector('#pause').setAttribute('aria-pressed','true');}
+ draw(dt);
+}
+function loop(now){if(document.hidden)return;if(!last)last=now;const dt=Math.min(.05,(now-last)/1000);if(dt>=1/24){last=now;if(running&&!caught)step(dt);}frame=requestAnimationFrame(loop);}
+document.querySelector('#reset').onclick=()=>{teleport();running=true;document.querySelector('#pause').textContent='Pause';document.querySelector('#pause').setAttribute('aria-pressed','false');};
+document.querySelector('#leave').onclick=()=>{
+ Object.assign(world.player,{x:world.spawn?.x??-5505,y:world.spawn?.y??-1120,z:world.spawn?.z??16,health:100,swimming:false,underwater:false});
+ world.biome=getWorldBiome(world,world.player.x,world.player.y,false);caught=false;running=true;look.yaw=0;look.pitch=-.08;setTracking(false);
+ document.querySelector('#pause').textContent='Pause';document.querySelector('#pause').setAttribute('aria-pressed','false');draw();
+};
+function setTracking(value){tracking=value;document.querySelector('#track').setAttribute('aria-pressed',String(value));document.querySelector('#track').textContent=value?'Tracking whale':'Track whale';}
+document.querySelector('#track').onclick=()=>{setTracking(!tracking);draw();};
+document.querySelector('#pause').onclick=()=>{running=!running;document.querySelector('#pause').textContent=running?'Pause':'Resume';document.querySelector('#pause').setAttribute('aria-pressed',String(!running));draw();};
+window.addEventListener('keydown',event=>{if(['KeyW','KeyA','KeyS','KeyD','KeyC','Space','ArrowLeft','ArrowRight'].includes(event.code)){event.preventDefault();keys.add(event.code);}});
+window.addEventListener('keyup',event=>keys.delete(event.code));window.addEventListener('blur',()=>keys.clear());
+for(const button of document.querySelectorAll('[data-key]')){
+ button.addEventListener('pointerdown',event=>{event.preventDefault();keys.add(button.dataset.key);button.setPointerCapture(event.pointerId);});
+ for(const name of['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,()=>keys.delete(button.dataset.key));
+}
+canvas.addEventListener('pointerdown',event=>{setTracking(false);drag={id:event.pointerId,x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);});
+canvas.addEventListener('pointermove',event=>{if(drag?.id!==event.pointerId)return;rotateLook(look,event.clientX-drag.x,event.clientY-drag.y);drag.x=event.clientX;drag.y=event.clientY;if(!running)draw();});
+for(const name of['pointerup','pointercancel'])canvas.addEventListener(name,()=>drag=null);
+document.addEventListener('visibilitychange',()=>{keys.clear();last=0;if(document.hidden)cancelAnimationFrame(frame);else frame=requestAnimationFrame(loop);});
+window.addEventListener('resize',()=>{scene?.resize();if(scene)draw();});
+window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);scene?.dispose();},{once:true});
+try{world=createWorld();scene=new Scene(canvas);scene.setRenderDistance(140);teleport();frame=requestAnimationFrame(loop);}
+catch(error){status.textContent='The encounter could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba border encounter preview:',error);}
+</script></body></html>

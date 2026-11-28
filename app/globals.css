@@ -22,19 +22,27 @@ a:focus-visible, button:focus-visible, summary:focus-visible, textarea:focus-vis
 .nav-link { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; white-space: nowrap; }
 .nav-link:hover { color: var(--copper); text-decoration: underline; text-underline-offset: 6px; }
 .trailers { padding-block: 30px 38px; border-bottom: 1px solid var(--line); scroll-margin-top: 24px; }
+.media-anchor { display: block; scroll-margin-top: 24px; }
 .trailers-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 22px; }
 .trailers-heading .eyebrow { color: var(--muted); }
-.trailers-heading h2 { margin: 7px 0 0; font-size: clamp(1.9rem, 3.7vw, 3rem); line-height: 1.15; font-weight: 600; letter-spacing: -.04em; }
-.trailers-heading h2 span { font-family: 'DM Serif', Georgia, serif; font-style: italic; font-weight: 400; }
+.trailers-heading h1 { margin: 7px 0 0; font-size: clamp(1.9rem, 3.7vw, 3rem); line-height: 1.15; font-weight: 600; letter-spacing: -.04em; }
+.trailers-heading h1 span { font-family: 'DM Serif', Georgia, serif; font-style: italic; font-weight: 400; }
+.nav-link[aria-current="page"] { color: var(--copper); text-decoration: underline; text-underline-offset: 6px; }
 .trailers-heading > p { margin: 0; color: var(--muted); text-align: right; line-height: 1.6; }
 .trailer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
 .trailer-card { min-width: 0; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .trailer-card video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #071722; object-fit: contain; }
 .trailer-card figcaption { padding: 18px 22px 12px; }
 .trailer-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.trailer-title-row h3 { margin: 0; font-size: 1.4rem; font-weight: 600; line-height: 1.3; letter-spacing: -.025em; }
+.trailer-title-row h2 { margin: 0; font-size: 1.4rem; font-weight: 600; line-height: 1.3; letter-spacing: -.025em; }
 .trailer-duration { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .trailer-card p { margin: 8px 0 5px; color: var(--muted); font-size: 1rem; line-height: 1.6; }
+.trailer-format { display: block; color: var(--muted); font-size: .875rem; }
+.gallery-photo { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); align-items: center; gap: 32px; margin: 28px 0 0; padding: 24px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.gallery-photo-art { display: grid; place-items: center; min-height: 268px; padding: 16px; border-radius: 5px; background: #201024; }
+.gallery-photo-art img { display: block; width: 166px; max-width: 100%; height: auto; image-rendering: pixelated; }
+.gallery-photo h2 { margin: 8px 0; font-size: 1.7rem; line-height: 1.25; letter-spacing: -.03em; }
+.gallery-photo p { margin: 0; color: var(--muted); }
 .trailer-game-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--copper); font-size: .875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .trailer-game-link:hover { text-decoration-thickness: 2px; }
 .hero { padding-top: 48px; position: relative; }
@@ -137,7 +145,8 @@ h1 > span { font-family: 'DM Serif', Georgia, serif; font-weight: 400; font-styl
 .game-featured .game-art img { image-rendering: pixelated; }
 .game-featured.forest .game-art img, .game-featured.pond .game-art img { image-rendering: auto; }
 .game-featured .game-info { padding: 30px 32px 8px; }
-.game-media { min-width: 0; margin: 28px 0 28px 28px; }
+.game-media { min-width: 0; }
+.game-featured .game-media { margin: 28px 0 28px 28px; }
 .game-featured .game-media .game-art { margin: 0; }
 .game-trailer { margin: 16px 0 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
 .game-trailer video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #101c23; }
@@ -227,7 +236,7 @@ kbd { display: inline-block; font-family: inherit; min-width: 24px; text-align: 
   .game-grid { --game-gap: 22px; }
   .game-info { padding: 22px 23px 0; }
   .game-featured .game-art { margin-left: 23px; }
-  .game-media { margin-left: 23px; }
+  .game-featured .game-media { margin-left: 23px; }
   .game-featured .game-info { padding-inline: 24px; }
   .octo-layout, .play-guide { grid-template-columns: minmax(220px, .8fr) minmax(0, 1.3fr); gap: 24px; }
 }
@@ -253,7 +262,7 @@ kbd { display: inline-block; font-family: inherit; min-width: 24px; text-align: 
   .game-card h3 { font-size: 2rem; }
   .game-featured { display: flex; background: var(--surface); }
   .game-featured .game-art { margin: 0; border-radius: 0; }
-  .game-media { margin: 0; align-self: stretch; }
+  .game-media, .game-featured .game-media { margin: 0; align-self: stretch; }
   .game-trailer { margin-inline: 20px; }
   .game-featured .game-info { padding: 25px 28px 0; }
   .octo-layout { grid-template-columns: minmax(200px, .8fr) minmax(0, 1.2fr); }
@@ -275,6 +284,8 @@ kbd { display: inline-block; font-family: inherit; min-width: 24px; text-align: 
   .trailers-heading > p br { display: none; }
   .trailer-grid { grid-template-columns: 1fr; gap: 20px; }
   .trailer-card figcaption { padding: 16px 18px 10px; }
+  .gallery-photo { grid-template-columns: 1fr; gap: 20px; padding: 18px; margin-top: 20px; }
+  .gallery-photo-art { min-height: 268px; }
   .hero { padding-top: 32px; }
   .hero .eyebrow { font-size: .75rem; letter-spacing: .1em; }
   h1 { font-size: clamp(3rem, 12.5vw, 4.5rem); letter-spacing: -.055em; }

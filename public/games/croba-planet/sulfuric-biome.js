@@ -2,6 +2,8 @@ import {getSaltCave} from './salt-cave.js';
 import {WORLD_BOUNDS,EYE_HEIGHT} from './terrain.js';
 import {SULFURIC_GRID as GRID,SULFURIC_HEIGHTS,SULFURIC_VENTS} from './sulfuric-biome-data.js';
 import {NEW_PERIMETER_BOUNDS,isInsidePerimeter,closestPerimeterPoint} from './world-perimeter.js';
+import {getSulfuricTerrainHeight} from './sulfur-west-extension.js';
+export {getSulfuricTerrainHeight} from './sulfur-west-extension.js';
 
 export const SULFURIC_LAND=Object.freeze({id:'sulfuric-land',name:'Sulfuric Land',...GRID});
 export const SULFURIC_PASSAGE=Object.freeze({x:6100,halfWidth:150,floor:-85,ceiling:150,frontY:-11300,innerY:-11300,outerY:-11480});
@@ -23,11 +25,7 @@ export function getSulfuricGround(x,y){
 
 function terrainHeight(x,y){
   if(!isSulfuricLand(x,y))return null;
-  x=clamp(x,GRID.minX,GRID.maxX);y=clamp(y,GRID.minY,GRID.maxY);
-  const gx=(x-GRID.minX)/GRID.step,gy=(y-GRID.minY)/GRID.step;
-  const c=Math.min(GRID.columns-2,Math.floor(gx)),r=Math.min(GRID.rows-2,Math.floor(gy)),u=gx-c,v=gy-r,i=r*GRID.columns+c;
-  const a=heights[i],b=heights[i+1],c1=heights[i+GRID.columns],d=heights[i+GRID.columns+1];
-  return u+v<=1?a+(b-a)*u+(c1-a)*v:d+(c1-d)*(1-u)+(b-d)*(1-v);
+  return getSulfuricTerrainHeight(x,y);
 }
 
 /** The same 6-by-10 triangles form the passage floor and its collision surface.

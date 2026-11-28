@@ -3,10 +3,15 @@ import { createPlayer, createCreature, createViewWeapon, createBone, animateMode
 import { VoxelBody, createVoxelFragment, bladeSweep } from './voxel-body.js';
 import { createLocomotion, advanceLocomotion } from './locomotion.js';
 import { createTriGroundMaterial, createWorldMaterial, createSurfaceBoxGeometry, disposeArenaTextures } from './arena-surfaces.js';
-import { ARENA_SIZE, getArenaSize } from './arena-config.js';
+import { ARENA_SIZE, getArenaSize, getArenaBounds } from './arena-config.js';
 import { mergeStaticMeshes } from './static-batches.js';
 import { buildColosseum } from './colosseum.js';
 import { buildDrillMine } from './drill-mine.js';
+import { buildCopperHills } from './copper-hills.js';
+import { copperHillsHeightAt } from './copper-hills-layout.js';
+import { createCopperHillsTrainVisual } from './copper-hills-train-visual.js';
+import { GIANT_HOUND_LAYOUT } from './giant-hound-layout.js';
+import { insideGiantHoundRoom, giantHoundLocal, giantHoundPoint } from './giant-hound-collision.js';
 import { createMineSunlight } from './mine-sunlight.js';
 import { MineWalkerLighting } from './mine-walker-lighting.js';
 import { UltraControlRoomLighting } from './mech-ultra-control-lighting.js';
@@ -19,6 +24,8 @@ import { partitionExplosionCells } from './voxel-explosion.js';
 import { warCameraPose, createWarOverlay, WAR_TEAM_COLORS } from './war-rendering.js';
 import { createUltraArena, isUltraArenaActive, updateUltraHeldRobot } from './mech-ultra-arena.js';
 import { ULTRA_ROOF_MISSILE_KIND, ULTRA_ROOF_MISSILES } from './mech-ultra-roof-missiles.js';
+import { createStoryCinematic } from './story-cinematic.js';
+import { advanceDebrisBody, settleDebrisBody } from './debris-physics.js';
 export { SWING_CONTACT } from './sword-config.js';
 
 const COLORS = { copper: 0xad653e, dark: 0x17282c, cyan: 0x68f5dc, pink: 0xeb3d9e, blue: 0x2fa5f2 };
@@ -28,7 +35,7 @@ const cube = new THREE.BoxGeometry(1, 1, 1);
 const OVERVIEW_SCALE = Math.max(ARENA_SIZE.width / 36, ARENA_SIZE.depth / 26);
 const OVERVIEW_CAMERA = new THREE.Vector3(25.3, 35.2, 34.1).multiplyScalar(OVERVIEW_SCALE);
 const FOG_DENSITY = 0.019;
-const fogDensityFor = arenaId => arenaId === 'drill-mine' ? .0045 : FOG_DENSITY * (arenaId === 'colosseum' ? .45 : 1);
+const fogDensityFor = arenaId => arenaId === 'drill-mine' ? .0045 : arenaId === 'copper-hills' ? .007 : FOG_DENSITY * (arenaId === 'colosseum' ? .45 : 1);
 const playFarFor = arenaId => arenaId === 'drill-mine' ? 360 : 160;
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const GRIP = new THREE.Vector3(0.44, -0.38, -0.64);
@@ -131,6 +138,11 @@ export class ArenaScene {
       { id: 'mine-demo3', type: 'copper-drill-worm', x: 8, z: -7, angle: -.5, phase: 'chase', hp: 160, maxHp: 160 },
       { id: 'mine-demo4', type: 'copper-drill-hound', x: -8, z: 6, angle: 1.3, phase: 'chase', hp: 200, maxHp: 200 },
     ];
+    this.hillsDemo = [
+      { id: 'hills-demo1', type: 'copper-hill-bot', x: 6, z: 4, angle: -1.3, phase: 'chase', hp: 140, maxHp: 140 },
+      { id: 'hills-demo2', type: 'copper-conductor', x: -6, z: 3, angle: 1, phase: 'chase', hp: 100, maxHp: 100 },
+      { id: 'hills-demo3', type: 'copper-hill-bot', x: -13, z: -9, angle: .7, phase: 'chase', hp: 140, maxHp: 140 },
+    ].map(enemy => ({ ...enemy, elevation: copperHillsHeightAt(enemy.x, enemy.z) }));
     this.projectileMeshes = [];
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
@@ -229,6 +241,10 @@ export class ArenaScene {
     this.floor ||= new THREE.Plane(UP, 0); this.target ||= new THREE.Vector3();
     this.pointer.set((clientX - bounds.left) / bounds.width * 2 - 1, -(clientY - bounds.top) / bounds.height * 2 + 1);
     this.camera.updateMatrixWorld(true); this.ray.setFromCamera(this.pointer, this.camera);
+    if (this.arenaId === 'copper-hills') {
+      const hit = this.ray.intersectObject(this.ground, false)[0];
+      return hit ? { x: hit.point.x, z: hit.point.z } : null;
+    }
     return this.ray.ray.intersectPlane(this.floor, this.target) ? { x: this.target.x, z: this.target.z } : null;
   }
 
@@ -454,13 +470,16 @@ export class ArenaScene {
 
   /** Build each arena once; switching preserves living rigs, weather and owned resources. */
   setArena(arenaId = 'bonefields') {
-    if (!['bonefields', 'colosseum', 'drill-mine'].includes(arenaId)) throw new RangeError(`Unknown arena: ${String(arenaId)}`);
+    if (!['bonefields', 'colosseum', 'drill-mine', 'copper-hills'].includes(arenaId)) throw new RangeError(`Unknown arena: ${String(arenaId)}`);
     if (this.arenaId === arenaId) return;
+    this.hillsTrainVisual?.userData.update(null);
+    this.clearStoryCinematic();
     this.setUltraArenaEnabled(false);
     let world = this.arenaWorlds.get(arenaId);
     if (!world) {
       const existing = new Set(this.scene.children);
-      const { ground, distantGround } = (arenaId === 'drill-mine' ? buildDrillMine : buildColosseum)(this);
+      const builder = arenaId === 'drill-mine' ? buildDrillMine : arenaId === 'copper-hills' ? buildCopperHills : buildColosseum;
+      const { ground, distantGround } = builder(this);
       const group = new THREE.Group(); group.name = `${arenaId}-world`;
       for (const object of [...this.scene.children]) if (!existing.has(object)) group.add(object);
       this.scene.add(group);
@@ -482,12 +501,13 @@ export class ArenaScene {
     this.staticLayout = world.staticLayout;
     this.configureRain(arenaId);
     const mine = arenaId === 'drill-mine';
-    this.scene.background?.set(mine ? 0xf3fbff : arenaId === 'colosseum' ? 0x98bacb : 0x271326);
-    this.scene.fog?.color.set(mine ? 0x29363e : arenaId === 'colosseum' ? 0x9ab6c5 : 0x29172c);
+    const hills = arenaId === 'copper-hills';
+    this.scene.background?.set(mine ? 0xf3fbff : hills ? 0x97b4bd : arenaId === 'colosseum' ? 0x98bacb : 0x271326);
+    this.scene.fog?.color.set(mine ? 0x29363e : hills ? 0x97b4bd : arenaId === 'colosseum' ? 0x9ab6c5 : 0x29172c);
     if (this.scene.fog) this.scene.fog.density = fogDensityFor(arenaId);
     const sky = this.scene.getObjectByName('arena-hemisphere'), sun = this.scene.getObjectByName('arena-sun');
     if (sky) {
-      sky.color.setHex(mine ? 0xf0faff : 0xd7e8ed); sky.groundColor.setHex(mine ? 0x111b23 : 0x382d3e);
+      sky.color.setHex(mine ? 0xf0faff : 0xd7e8ed); sky.groundColor.setHex(mine ? 0x111b23 : hills ? 0x2b493e : 0x382d3e);
       sky.intensity = mine ? 1.15 : 2.8;
     }
     const size = getArenaSize(arenaId);
@@ -612,7 +632,8 @@ export class ArenaScene {
 
   /** Reuse the local rain field around elevated Ultra views without diluting its density. */
   updateRainOrigin() {
-    if (this.ultraArenaActive) this.rain.position.set(this.camera.position.x, Math.max(0, this.camera.position.y - 16), this.camera.position.z);
+    if (this.storyCinematic) this.rain.position.set(this.camera.position.x, this.camera.position.y - 16, this.camera.position.z);
+    else if (this.ultraArenaActive) this.rain.position.set(this.camera.position.x, Math.max(0, this.camera.position.y - 16), this.camera.position.z);
     else this.rain.position.set(0, 0, 0);
   }
 
@@ -670,7 +691,7 @@ export class ArenaScene {
       record.teamRing.name = `war-team-ring-${enemy.id}`; this.scene.add(record.teamRing);
     }
     record.teamRing.visible = true; record.teamRing.material.color.setHex(color);
-    record.teamRing.position.set(enemy.x, .15, enemy.z);
+    record.teamRing.position.set(enemy.x, this.terrainHeightAt(enemy.x, enemy.z) + .15, enemy.z);
     record.health.material.color.setHex(color);
   }
 
@@ -678,7 +699,8 @@ export class ArenaScene {
     let record = this.enemies.get(enemy.id);
     if (record) return record;
     const model = createCreature(enemy.type);
-    model.scale.setScalar(enemy.modelScale ?? 1);
+    const modelScale = enemy.modelScale ?? model.scale.x;
+    model.scale.setScalar(modelScale);
     model.userData.spirit = enemy.spirit === true;
     const healthHeight = new THREE.Box3().setFromObject(model).max.y + 0.35;
     const voxels = new VoxelBody(model);
@@ -689,7 +711,8 @@ export class ArenaScene {
     this.scene.add(model, telegraph, health);
     if (shield) this.scene.add(shield);
     const motion = createLocomotion(enemy.x, enemy.z, (Number(enemy.id) || 0) * 0.37);
-    record = { model, voxels, hp: enemy.hp, telegraph, health, healthHeight, baseModelScale: enemy.modelScale ?? 1, shield, motion };
+    record = { model, voxels, hp: enemy.hp, telegraph, health, healthHeight, baseModelScale: modelScale, shield, motion,
+      worldVelocity: new THREE.Vector3(), velocityPosition: new THREE.Vector3(enemy.x, enemy.elevation || 0, enemy.z) };
     this.enemies.set(enemy.id, record);
     return record;
   }
@@ -712,17 +735,17 @@ export class ArenaScene {
     this.enemies.delete(id);
   }
 
-  addVoxelPiece(cells, angle, side = 1) {
+  addVoxelPiece(cells, angle, side = 1, momentum) {
     if (!cells.length || this.particles.length > 220) return;
     const mesh = createVoxelFragment(cells);
     this.scene.add(mesh);
-    this.particles.push({ mesh, vx: Math.cos(angle) * side * 2 + Math.sin(angle),
-      vz: -Math.sin(angle) * side * 2 + Math.cos(angle), vy: 1.5 + Math.random(),
+    this.particles.push({ mesh, vx: Math.cos(angle) * side * 2 + Math.sin(angle) + (momentum?.x || 0),
+      vz: -Math.sin(angle) * side * 2 + Math.cos(angle) + (momentum?.z || 0), vy: 1.5 + Math.random() + (momentum?.y || 0),
       spin: new THREE.Vector3((Math.random() - 0.5) * 4, 0, side * 1.7), life: 9, debris: true, rigid: true });
   }
 
   /** Release a severed piece where it was struck: dragged along the blade, parted from the cut, then gravity. */
-  dropPiece(cells, blade, chip = false) {
+  dropPiece(cells, blade, chip = false, momentum) {
     if (!cells.length || this.particles.length > 220) return;
     const mesh = createVoxelFragment(cells);
     this.scene.add(mesh);
@@ -733,6 +756,8 @@ export class ArenaScene {
     if (chip) velocity.y += 0.6;
     // Topple over in the direction the piece is carried.
     const spin = new THREE.Vector3(velocity.z, 0, -velocity.x).multiplyScalar(chip ? 2.5 : 0.9 + Math.random() * 0.5);
+    // Translation carries the piece without inventing extra angular momentum.
+    if (momentum) velocity.add(momentum);
     this.particles.push({ mesh, vx: velocity.x, vy: velocity.y, vz: velocity.z, spin, life: 9, debris: true, rigid: true });
   }
 
@@ -742,7 +767,7 @@ export class ArenaScene {
     record.model.position.y = Math.max(0, enemy.elevation || 0) + (record.groundHop || 0);
     record.model.position.z = enemy.z;
     record.model.rotation.y = enemy.legAngle ?? enemy.angle;
-    record.model.scale.setScalar(enemy.modelScale ?? 1);
+    record.model.scale.setScalar(enemy.modelScale ?? record.baseModelScale);
     record.voxels.updateParts();
     return record.voxels;
   }
@@ -758,7 +783,8 @@ export class ArenaScene {
     record.blade = blade;
     const result = record.voxels.cut({ point, normal: blade.normal, forward: blade.forward, arc: SWING_ARC,
       origin: point, reach: SWORD_REACH, power: event.bladePower || 1 });
-    for (const cells of result.fragments) this.dropPiece(cells, blade);
+    result.impact = { x: blade.travel.x + blade.forward.x * .35, z: blade.travel.z + blade.forward.z * .35 };
+    for (const cells of result.fragments) this.dropPiece(cells, blade, false, record.worldVelocity);
     const impactCells = [...result.chips, ...(result.absorbedHits || [])];
     if (impactCells.length) this.strike(impactCells, blade, result.fragments.length > 0);
     if (result.absorbedHits?.length) {
@@ -767,7 +793,7 @@ export class ArenaScene {
     }
     // Only the blade-width voxels become chips. Detached anatomy falls in connected pieces.
     const stride = Math.max(1, Math.ceil(result.chips.length / 20));
-    for (let index = 0; index < result.chips.length; index += stride) this.dropPiece([result.chips[index]], blade, true);
+    for (let index = 0; index < result.chips.length; index += stride) this.dropPiece([result.chips[index]], blade, true, record.worldVelocity);
     return result;
   }
 
@@ -786,13 +812,14 @@ export class ArenaScene {
       arc: Number.isFinite(event.arc) ? Math.max(0, event.arc) : SWING_ARC,
       origin: point, reach: Number.isFinite(event.reach) ? Math.max(0, event.reach) : SWORD_REACH,
       power: Number.isFinite(event.bladePower) ? Math.max(.1, event.bladePower) : 1 });
+    result.impact = { x: blade.travel.x + blade.forward.x * .35, z: blade.travel.z + blade.forward.z * .35 };
     record.blade = blade;
-    for (const cells of result.fragments) this.dropPiece(cells, blade);
+    for (const cells of result.fragments) this.dropPiece(cells, blade, false, record.worldVelocity);
     const impacts = [...result.chips, ...(result.absorbedHits || [])];
     if (impacts.length) this.strike(impacts, blade, result.fragments.length > 0);
     if (result.absorbedHits?.length) record.shieldImpact = 1;
     const stride = Math.max(1, Math.ceil(result.chips.length / 12));
-    for (let index = 0; index < result.chips.length; index += stride) this.dropPiece([result.chips[index]], blade, true);
+    for (let index = 0; index < result.chips.length; index += stride) this.dropPiece([result.chips[index]], blade, true, record.worldVelocity);
     return result;
   }
 
@@ -854,13 +881,14 @@ export class ArenaScene {
     this.kickTilt = Math.atan2(-blade.travel.y, Math.hypot(blade.travel.x, blade.travel.z)) ;
   }
 
-  burst(x, z, color, count = 16, force = 7, y = .8) {
+  burst(x, z, color, count = 16, force = 7, y) {
+    const originY = Number.isFinite(y) ? y : this.terrainHeightAt(x, z) + .8;
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= 450) break;
       const mesh = new THREE.Mesh(cube, this.material(color, 0.3));
       const scale = 0.09 + Math.random() * 0.23;
       mesh.scale.setScalar(scale);
-      mesh.position.set(x, y + Math.random(), z);
+      mesh.position.set(x, originY + Math.random(), z);
       this.scene.add(mesh);
       this.particles.push({ mesh, vx: (Math.random() - 0.5) * force, vy: 3 + Math.random() * force, vz: (Math.random() - 0.5) * force, life: 0.6 + Math.random() * 0.6 });
     }
@@ -878,7 +906,8 @@ export class ArenaScene {
       const dx = mesh.position.x - center.x, dz = mesh.position.z - center.z, distance = Math.max(.2, Math.hypot(dx, dz));
       const force = 6 + Math.random() * 7;
       this.scene.add(mesh);
-      this.particles.push({ mesh, vx: dx / distance * force, vz: dz / distance * force, vy: 4 + Math.random() * 6,
+      this.particles.push({ mesh, vx: dx / distance * force + (record.worldVelocity?.x || 0),
+        vz: dz / distance * force + (record.worldVelocity?.z || 0), vy: 4 + Math.random() * 6 + (record.worldVelocity?.y || 0),
         spin: new THREE.Vector3((Math.random() - .5) * 5, (Math.random() - .5) * 4, (Math.random() - .5) * 5),
         life: 5 + Math.random() * 2, debris: true, rigid: true });
     }
@@ -887,7 +916,24 @@ export class ArenaScene {
 
   effect(event) {
     const { type, x = 0, z = 0, angle = 0 } = event;
-    if (type === 'repair') {
+    if (type === 'hillsheal') {
+      const ring = this.ring(event.radius || 7, 0x76ffd1, .1);
+      ring.position.set(x, this.terrainHeightAt(x, z) + .12, z);
+      this.scene.add(ring); this.effects.push({ mesh: ring, life: .7, maxLife: .7, grow: .3 });
+      for (const target of event.targets || []) this.burst(target.x, target.z, 0x76ffd1, 5, 2, target.y + 1);
+      return;
+    } else if (type === 'trainhit' || type === 'trainimpact') {
+      const point = event.point || { x, y: this.terrainHeightAt(x, z) + 1, z };
+      const force = Math.min(1.6, Math.max(.25, event.strength || .6));
+      this.burst(point.x, point.z, 0xffc18b, Math.round(10 + force * 12), 5 + force * 5, point.y);
+      const impact = this.ring(.5 + force, 0xffcf91, .12);
+      impact.position.set(point.x, this.terrainHeightAt(point.x, point.z) + .14, point.z);
+      this.scene.add(impact); this.effects.push({ mesh: impact, life: .35, maxLife: .35, grow: 5 });
+      const distance = this.camera.position.distanceTo(new THREE.Vector3(point.x, point.y, point.z));
+      const proximity = event.enemyType === 'player' ? 1 : Math.max(0, 1 - distance / 45);
+      this.shake = Math.max(this.shake, force * .65 * proximity);
+      return;
+    } else if (type === 'repair') {
       const target = this.enemies.get(event.id), source = this.enemies.get(event.sourceId);
       if (!target) return null;
       const repaired = target.voxels.repair({ maxCells: event.cells ?? 16 });
@@ -898,6 +944,7 @@ export class ArenaScene {
       this.scene.add(beam); this.effects.push({ mesh: beam, life: .3, maxLife: .3, grow: 0 });
       return repaired;
     } else if (type === 'start') {
+      this.clearStoryCinematic();
       for (const [id, record] of this.enemies) this.removeEnemy(id, record);
       if (this.hazards?.size) this.updateHazards([], this.time);
       for (const p of this.particles) { this.scene.remove(p.mesh); if (p.mesh.isInstancedMesh) p.mesh.dispose(); }
@@ -909,6 +956,7 @@ export class ArenaScene {
       this.particles = [];
       this.effects = [];
       this.clearProjectileVisuals();
+      this.hillsTrainVisual?.userData.update(null);
       this.ultraControlRoomLighting?.reset();
       this.swingStart = -1;
       this.blockedSwing = null;
@@ -937,7 +985,7 @@ export class ArenaScene {
       const mesh = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.035, 3, 28, SWING_ARC * 2), new THREE.MeshBasicMaterial({ color: 0xb2fff0, transparent: true, opacity: 0.9, depthWrite: false }));
       basis.makeBasis(sweep.forward, sweep.travel, scratch.crossVectors(sweep.forward, sweep.travel));
       mesh.quaternion.setFromRotationMatrix(basis).multiply(swingQuat.setFromAxisAngle(AXIS_Z, -SWING_ARC));
-      mesh.position.set(x, EYE_HEIGHT, z);
+      mesh.position.set(x, this.terrainHeightAt(x, z) + EYE_HEIGHT, z);
       mesh.visible = false;
       this.scene.add(mesh);
       this.effects.push({ mesh, life: 0.2, maxLife: 0.2, grow: 0.5, delay: SWING_CONTACT * 0.7,
@@ -953,7 +1001,7 @@ export class ArenaScene {
       this.burst(x, z, 0xed6e9f, 18, 6);
     } else if (type === 'kick' || type === 'dash' || type === 'spawn') {
       const mesh = this.ring(type === 'kick' ? 2.7 : 0.9, type === 'spawn' ? COLORS.pink : COLORS.cyan, 0.12);
-      mesh.position.set(x, 0.08, z);
+      mesh.position.set(x, this.terrainHeightAt(x, z) + .08, z);
       this.scene.add(mesh);
       this.effects.push({ mesh, life: 0.35, maxLife: 0.35, grow: type === 'kick' ? 1.8 : 3 });
       if (type === 'dash') this.burst(x, z, COLORS.cyan, 10, 3);
@@ -965,12 +1013,12 @@ export class ArenaScene {
         if (record && explosiveMachine) {
           updateUltraHeldRobot(record, null);
           this.explodeFortress(record);
-        } else record?.voxels.collapse().forEach((cells, index) => blade ? this.dropPiece(cells, blade)
-          : this.addVoxelPiece(cells, event.attackAngle ?? angle, index % 2 ? -1 : 1));
+        } else record?.voxels.collapse().forEach((cells, index) => blade ? this.dropPiece(cells, blade, false, record.worldVelocity)
+          : this.addVoxelPiece(cells, event.attackAngle ?? angle, index % 2 ? -1 : 1, record.worldVelocity));
       }
       // Sword wounds already shed real voxels and sparks at the strike; skip the generic fountain.
       const sword = event.weapon === 'sword';
-      if (!sword) this.burst(x, z, explosiveMachine || ['copper-robot', 'knight', 'miner-bot', 'copper-mine-walker', 'copper-spider-drone', 'copper-drill-worm', 'copper-head-catapult', 'copper-drill-hound', 'copper-repair-drone'].includes(event.enemyType) ? COLORS.copper : COLORS.pink, type === 'kill' ? 30 : 8);
+      if (!sword) this.burst(x, z, explosiveMachine || ['copper-hill-bot', 'copper-conductor', 'copper-robot', 'knight', 'miner-bot', 'copper-mine-walker', 'copper-spider-drone', 'copper-drill-worm', 'copper-head-catapult', 'copper-drill-hound', 'giant-copper-hound', 'copper-repair-drone'].includes(event.enemyType) ? COLORS.copper : COLORS.pink, type === 'kill' ? 30 : 8);
       if (type === 'kill' && !sword) this.burst(x, z, COLORS.blue, 12);
       this.shake = type === 'kill' && explosiveMachine ? .5 : type === 'kill' ? .1 : .045;
     } else if (type === 'hurt') {
@@ -1094,7 +1142,97 @@ export class ArenaScene {
     }
   }
 
+  /** Story stages live away from the cached arenas and never mutate their geometry. */
+  renderStoryCinematic(story, dt) {
+    if (!this.storyCinematic || this.storyCinematicKind !== story.scene) {
+      this.clearStoryCinematic();
+      this.ultraControlRoomLighting?.reset();
+      this.storyCameraSnapshot = {
+        background: this.scene.background?.clone() ?? null,
+        fog: this.scene.fog, fogColor: this.scene.fog?.color.clone(), fogDensity: this.scene.fog?.density,
+        fov: this.camera.fov, far: this.camera.far,
+        lights: this.scene.children.filter(object => object.isLight).map(light => ({ light, visible: light.visible })),
+      };
+      this.storyCinematic = createStoryCinematic(story.scene);
+      this.storyCinematicKind = story.scene;
+      this.scene.add(this.storyCinematic.group);
+      for (const { light } of this.storyCameraSnapshot.lights) light.visible = false;
+      this.camera.clearViewOffset();
+    }
+    const pose = this.storyCinematic.update(story.elapsed, story.duration);
+    // Widen outdoor shots on phones; shaft cameras must stay inside their walls.
+    const confined = pose.underground || ['deep-mine-fall', 'robots-capture', 'forced-through-gate'].includes(pose.shotId);
+    const framing = confined ? 1 : Math.max(1, .9 / this.camera.aspect);
+    this.camera.position.set(pose.target.x + (pose.position.x - pose.target.x) * framing,
+      pose.target.y + (pose.position.y - pose.target.y) * framing,
+      pose.target.z + (pose.position.z - pose.target.z) * framing);
+    this.camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+    this.camera.rotation.z += pose.roll || 0;
+    if (this.camera.fov !== pose.fov || this.camera.far !== pose.far) {
+      this.camera.fov = pose.fov; this.camera.far = pose.far; this.camera.updateProjectionMatrix();
+    }
+    this.scene.background ||= new THREE.Color();
+    this.scene.background.set(pose.background);
+    this.scene.fog ||= new THREE.FogExp2(pose.fogColor, pose.fogDensity);
+    this.scene.fog.color.set(pose.fogColor); this.scene.fog.density = pose.fogDensity;
+    this.player.visible = false; this.playerRing.visible = false; this.weapon.visible = false;
+    this.firstPerson = false; this.weaponContact = null;
+    this.updateRain(dt); this.updateRainOrigin();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  clearStoryCinematic() {
+    if (!this.storyCinematic) return;
+    this.storyCinematic.dispose();
+    this.storyCinematic = null; this.storyCinematicKind = null;
+    const saved = this.storyCameraSnapshot;
+    this.storyCameraSnapshot = null;
+    this.scene.background = saved.background;
+    this.scene.fog = saved.fog;
+    if (saved.fog) { saved.fog.color.copy(saved.fogColor); saved.fog.density = saved.fogDensity; }
+    for (const { light, visible } of saved.lights) light.visible = visible;
+    this.camera.fov = saved.fov; this.camera.far = saved.far; this.camera.updateProjectionMatrix();
+    this.rain?.position.set(0, 0, 0);
+    this.firstPerson = false;
+  }
+
+  terrainHeightAt(x, z) {
+    return this.arenaId === 'copper-hills' ? copperHillsHeightAt(x, z) : 0;
+  }
+
+  /** One reusable moving train stays separate from the cached static hills. */
+  updateHillsTrain(state, time) {
+    const train = this.arenaId === 'copper-hills' && state.arenaId === 'copper-hills'
+      && !['menu', 'war-setup', 'cinematic'].includes(state.mode) ? state.hillsTrain : null;
+    if (!this.hillsTrainVisual && train && ['warning', 'passing'].includes(train.phase)) {
+      this.hillsTrainVisual = createCopperHillsTrainVisual(); this.scene.add(this.hillsTrainVisual);
+    }
+    this.hillsTrainVisual?.userData.update(train, time);
+  }
+
+  /** Keep the selected shoulder view inside the room instead of behind its copper hull. */
+  positionHoundInteriorCamera(state, player, pose) {
+    const owner = (state.enemies || []).find(enemy => enemy.type === 'giant-copper-hound'
+      && insideGiantHoundRoom(enemy, player));
+    if (!owner) return;
+    const sine = Math.sin(player.angle), cosine = Math.cos(player.angle), { room, scale, roofY } = GIANT_HOUND_LAYOUT;
+    const point = giantHoundLocal(owner, player.x - sine * 1.1 + cosine * .45,
+      player.z - cosine * 1.1 - sine * .45, (player.elevation || 0) + 2.3);
+    point.x = Math.max(room.minX + .15 / scale, Math.min(room.maxX - .15 / scale, point.x));
+    point.z = Math.max(room.minZ + .15 / scale, Math.min(room.maxZ - .15 / scale, point.z));
+    point.y = Math.min(roofY - .2 / scale, point.y);
+    Object.assign(pose.position, giantHoundPoint(owner, point));
+    Object.assign(pose.target, { x: player.x + sine * 3, z: player.z + cosine * 3,
+      y: (player.elevation || 0) + EYE_HEIGHT + Math.tan(this.look.pitch || 0) * 2 });
+  }
+
   update(state, dt, inputSpeed = 0) {
+    if (state.mode !== 'menu' && this.arenaWorlds && state.arenaId && state.arenaId !== this.arenaId) this.setArena(state.arenaId);
+    if (state.story?.scene && ['cinematic', 'paused'].includes(state.mode)) {
+      this.renderStoryCinematic(state.story, dt);
+      return;
+    }
+    this.clearStoryCinematic();
     const menu = state.mode === 'menu';
     const war = this.warMode === true || state.playMode === 'war' && !menu;
     if (war && !this.warMode) this.setWarMode(true);
@@ -1107,6 +1245,8 @@ export class ArenaScene {
     const effectsDt = menu || state.mode === 'playing' ? dt : 0;
     this.time += effectsDt;
     const time = this.time;
+    this.groundHeightSampler ||= (x, z) => this.terrainHeightAt(x, z);
+    this.updateHillsTrain(state, time);
     this.updateUltraArena(state, time);
     const fogDensity = this.ultraArenaActive ? .0015 : fogDensityFor(this.arenaId);
     this.scene.fog.density = menu ? fogDensity / OVERVIEW_SCALE : fogDensity;
@@ -1116,7 +1256,7 @@ export class ArenaScene {
       if (this.firstPerson) this.camera.far = playFarFor(this.arenaId);
       this.camera.updateProjectionMatrix();
     }
-    const sourceEnemies = menu && !war ? this.arenaId === 'drill-mine' ? this.mineDemo || [] : this.arenaId === 'colosseum' ? this.colosseumDemo || [] : this.demo : state.enemies || [];
+    const sourceEnemies = menu && !war ? this.arenaId === 'copper-hills' ? this.hillsDemo || [] : this.arenaId === 'drill-mine' ? this.mineDemo || [] : this.arenaId === 'colosseum' ? this.colosseumDemo || [] : this.demo : state.enemies || [];
     const enemies = possessed ? sourceEnemies.filter(enemy => enemy.id !== state.war.playerId && enemy !== state.player) : sourceEnemies;
     const player = menu ? { x: -1, z: 1, angle: 0.8, invulnerable: 0, dashTime: 0 } : state.player || { x: 0, z: 0, angle: 0 };
     this.player.position.set(player.x, player.elevation || 0, player.z);
@@ -1131,7 +1271,7 @@ export class ArenaScene {
       const progress = this.blockedSwing ? this.blockedSwing.progress * (1 - smooth(0, .16, blockAge)) : (time - this.swingStart) / SWING_TIME;
       posePlayerSword(this.player, { progress, tilt: this.swingTilt, pitch: this.look.pitch, blocking: player.blocking });
     }
-    this.playerRing.position.set(player.x, 0.045, player.z);
+    this.playerRing.position.set(player.x, this.terrainHeightAt(player.x, player.z) + .045, player.z);
     this.playerRing.visible = menu && !war || possessed;
     this.playerRing.material.color.setHex(possessed ? WAR_TEAM_COLORS[state.war.playerTeam] ?? COLORS.cyan : COLORS.cyan);
     this.playerRing.material.opacity = player.dashTime > 0 ? 1 : 0.45 + Math.sin(time * 3) * 0.12;
@@ -1148,14 +1288,21 @@ export class ArenaScene {
       const active = menu || state.mode === 'playing';
       record.shieldImpact = (record.shieldImpact || 0) * Math.exp(-dt * (active ? 14 : 0));
       const motion = advanceLocomotion(record.motion, enemy, dt, { active, previewSpeed: menu ? enemy.type === 'ling' ? 2.8 : 1.5 : 0 });
-      const grounded = ['ling', 'trider', 'copper-robot', 'knight', 'miner-bot', 'copper-head-catapult', 'copper-drill-hound', 'copper-giant', 'frost-triram'].includes(enemy.type);
+      const grounded = ['ling', 'trider', 'copper-hill-bot', 'copper-conductor', 'copper-robot', 'knight', 'miner-bot', 'copper-head-catapult', 'copper-drill-hound', 'giant-copper-hound', 'copper-giant', 'frost-triram'].includes(enemy.type);
       const hop = grounded && enemy.bodyDrop === undefined && !enemy.mounted && enemy.crippled && motion.speed > 0.05
         ? Math.max(0, Math.sin(motion.distance * 9)) * 0.18 : 0;
       record.groundHop = hop;
       const elevation = record.model.userData.ultra ? enemy.elevation || 0 : Math.max(0, enemy.elevation || 0);
+      // Measure actual world displacement, including AI, impacts and moving carriers.
+      // A teleport resynchronises the sample instead of launching its fragments.
+      if (active && dt > 0) {
+        scratch.set(enemy.x, elevation, enemy.z).sub(record.velocityPosition);
+        record.worldVelocity.copy(scratch.length() <= 64 * dt + .2 ? scratch.divideScalar(dt) : scratch.set(0, 0, 0));
+        record.velocityPosition.set(enemy.x, elevation, enemy.z);
+      }
       record.model.position.set(enemy.x, elevation + hop, enemy.z);
       record.model.rotation.y = enemy.legAngle ?? enemy.angle;
-      record.model.scale.setScalar(enemy.modelScale ?? 1);
+      record.model.scale.setScalar(enemy.modelScale ?? record.baseModelScale);
       if (active || !motion.posed) {
         animateModel(record.model, motion.time, motion.speed, enemy.animationPhase || enemy.phase,
           { distance: motion.distance, wormDistance: enemy.wormDistance, legsLost: enemy.legsLost || 0, severedParts: enemy.severedParts || [], attackName: enemy.attackName || '',
@@ -1163,8 +1310,9 @@ export class ArenaScene {
             guarding: enemy.guarding === true, guardAmount: enemy.guardAmount || 0,
             shieldImpact: record.shieldImpact,
             partState: record.model.userData.golemMagic ? record.voxels.partState() : undefined,
-            weaponState: enemy.weaponState, structureState: enemy.structureState,
-            supportHeight: enemy.supportHeight, bodyDrop: enemy.bodyDrop || 0,
+            weaponState: enemy.weaponState, structureState: enemy.structureState, rallyTime: enemy.rallyTime,
+            supportHeight: enemy.supportHeight, bodyDrop: enemy.bodyDrop || 0, groundHeightAt: this.groundHeightSampler,
+            charging: enemy.charging === true, chargeProgress: enemy.chargeProgress,
             balanceTiltX: enemy.balanceTiltX || 0, balanceTiltZ: enemy.balanceTiltZ || 0,
             torsoYaw: enemy.legAngle === undefined ? 0 : enemy.angle - enemy.legAngle,
             gunAvailable: enemy.gunAvailable, fabricating: enemy.fabricating === true,
@@ -1182,7 +1330,7 @@ export class ArenaScene {
       if (record.model.userData.ultra || record.ultraHeldRobot) updateUltraHeldRobot(record, enemy, time);
       if (record.shield) {
         record.shield.visible = enemy.shielded === true;
-        record.shield.position.set(enemy.x, 2, enemy.z);
+        record.shield.position.set(enemy.x, this.terrainHeightAt(enemy.x, enemy.z) + 2, enemy.z);
         record.shield.rotation.y = time * 0.5;
       }
       const lobWarning = enemy.type === 'copper-head-catapult' && enemy.phase === 'windup'
@@ -1196,7 +1344,8 @@ export class ArenaScene {
       const ultraWarning = enemy.type === 'mech-spider-tank-ultra' && ['warning', 'slam', 'down'].includes(enemy.ultra?.phase)
         && Number.isFinite(enemy.targetX) && Number.isFinite(enemy.targetZ);
       const targetWarning = lobWarning || drillWarning || spiderWarning || walkerWarning || ultraWarning;
-      record.telegraph.position.set(targetWarning ? enemy.targetX : enemy.x, 0.07, targetWarning ? enemy.targetZ : enemy.z);
+      const warningX = targetWarning ? enemy.targetX : enemy.x, warningZ = targetWarning ? enemy.targetZ : enemy.z;
+      record.telegraph.position.set(warningX, this.terrainHeightAt(warningX, warningZ) + .07, warningZ);
       record.telegraph.scale.setScalar(ultraWarning ? (enemy.warningRadius || 4) / (enemy.radius + 1.3)
         : drillWarning ? (enemy.warningRadius || 2.7) / (enemy.radius + 1.3)
         : walkerWarning ? (enemy.attackName === 'drill' ? 1.8 : 1.2) / (enemy.radius + 1.3)
@@ -1209,7 +1358,7 @@ export class ArenaScene {
         if (boarding) record.telegraph.material.opacity = .4;
       }
       record.health.visible = enemy.hp < enemy.maxHp && enemy.hp > 0;
-      const healthHeight = (record.healthHeight - .35) * (enemy.modelScale ?? 1) / record.baseModelScale + .35;
+      const healthHeight = (record.healthHeight - .35) * (enemy.modelScale ?? record.baseModelScale) / record.baseModelScale + .35;
       const supportDrop = enemy.bodyDrop || 0;
       record.health.position.set(enemy.x, healthHeight + record.model.position.y - supportDrop, enemy.z);
       record.health.quaternion.copy(this.camera.quaternion);
@@ -1219,27 +1368,35 @@ export class ArenaScene {
     this.updateHazards(state.hazards || [], time);
     this.updateEffects(effectsDt);
     const physicsDt = state.mode === 'playing' ? dt : 0;
+    const debrisBounds = getArenaBounds(this.arenaId), debrisScale = this.ultraArenaActive ? 3 : 1;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       if (!physicsDt) continue;
       p.life -= physicsDt;
-      p.vy -= 19 * physicsDt;
-      p.mesh.position.x += p.vx * physicsDt;
-      p.mesh.position.y += p.vy * physicsDt;
-      p.mesh.position.z += p.vz * physicsDt;
-      if (p.rigid) {
+      advanceDebrisBody(p, physicsDt);
+      if (!p.sleeping && p.rigid) {
         const turn = p.spin.length();
         if (turn > 1e-4) p.mesh.rotateOnWorldAxis(scratch.copy(p.spin).divideScalar(turn), turn * physicsDt);
         p.mesh.updateMatrixWorld();
         const bounds = rigidBounds.copy(p.mesh.boundingBox).applyMatrix4(p.mesh.matrixWorld);
-        if (bounds.min.y < 0.04) {
-          p.mesh.position.y += 0.04 - bounds.min.y;
-          p.vy *= -0.12; p.vx *= 0.8; p.vz *= 0.8; p.spin.multiplyScalar(0.7);
+        // Resolve the whole chunk against the perimeter, including long limbs.
+        for (const axis of ['x', 'z']) {
+          const limit = debrisBounds[axis] * debrisScale;
+          const lower = -limit - bounds.min[axis], upper = limit - bounds.max[axis];
+          const correction = lower > 0 ? lower : upper < 0 ? upper : 0;
+          if (correction) {
+            p.mesh.position[axis] += correction; bounds.min[axis] += correction; bounds.max[axis] += correction;
+            if (p[`v${axis}`] * correction < 0) p[`v${axis}`] *= -.15;
+          }
         }
-      } else {
+        const ground = Math.max(this.terrainHeightAt(bounds.min.x, bounds.min.z), this.terrainHeightAt(bounds.max.x, bounds.min.z),
+          this.terrainHeightAt(bounds.min.x, bounds.max.z), this.terrainHeightAt(bounds.max.x, bounds.max.z)) + .04;
+        settleDebrisBody(p, ground - bounds.min.y, physicsDt);
+      } else if (!p.sleeping) {
         p.mesh.rotation.x += physicsDt * 5;
         p.mesh.rotation.z += physicsDt * 3;
-        if (p.mesh.position.y < 0.1) { p.mesh.position.y = 0.1; p.vy *= -0.16; p.vx *= 0.85; p.vz *= 0.85; }
+        const ground = this.terrainHeightAt(p.mesh.position.x, p.mesh.position.z) + .1;
+        settleDebrisBody(p, ground - p.mesh.position.y, physicsDt);
       }
       if (p.spark) p.mesh.scale.multiplyScalar(Math.exp(-physicsDt * 5));
       if (p.debris && p.life < 1) p.mesh.scale.multiplyScalar(Math.exp(-physicsDt * 3));
@@ -1258,11 +1415,12 @@ export class ArenaScene {
       const size = getArenaSize(this.arenaId);
       const pose = thirdPersonCameraPose(player, { angle: player.angle, pitch: this.look.pitch,
         bounds: this.ultraArenaActive ? { x: 179, z: 149 } : { x: size.halfWidth, z: size.halfDepth } });
+      this.positionHoundInteriorCamera(state, player, pose);
       if (this.ultraArenaActive) {
         const pitch = Math.max(-1.2, Math.min(1.2, this.look.pitch || 0));
         pose.target.y = Math.max(.5, EYE_HEIGHT + (player.elevation || 0) + Math.tan(pitch) * SWORD_REACH);
       }
-      this.camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+      this.camera.position.set(pose.position.x, Math.max(pose.position.y, this.terrainHeightAt(pose.position.x, pose.position.z) + .45), pose.position.z);
       this.camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
       this.weaponContact = null;
     } else {
@@ -1355,7 +1513,9 @@ export class ArenaScene {
 
   dispose() {
     window.removeEventListener('resize', this.resize);
+    this.clearStoryCinematic();
     this.clearProjectileVisuals(true);
+    this.hillsTrainVisual?.userData.dispose();
     for (let i = (this.effects?.length ?? 0) - 1; i >= 0; i--) this.removeEffect(i);
     for (const record of this.enemies?.values() ?? []) updateUltraHeldRobot(record, null);
     this.ultraArena?.dispose();

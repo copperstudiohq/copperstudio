@@ -104,7 +104,7 @@ export class ConceptSky {
     this.forestZenith=new THREE.Color(0x696780);this.disposed=false;
   }
 
-  update(camera,horizon,underwater,blueOcean,forestBlend=0,forestAir=false,time=0,reducedMotion=false,cycle=DEFAULT_DAY) {
+  update(camera,horizon,underwater,blueOcean,forestBlend=0,forestAir=false,time=0,reducedMotion=false,cycle=DEFAULT_DAY,weather=null) {
     this.group.visible=!underwater;
     if(underwater)return;
     this.group.position.copy(camera.position);
@@ -123,6 +123,11 @@ export class ConceptSky {
     this.material.uniforms.daylight.value=cycle.daylight;
     this.material.uniforms.twilight.value=cycle.twilight;
     this.material.uniforms.cloudStrength.value=(blueOcean ? .26 : .84)*(1-forestBlend)+.58*forestBlend;
+    if(weather){
+      this.material.uniforms.cloudStrength.value=.35+.65*weather.cloudiness;
+      this.material.uniforms.zenith.value.lerp(horizon,weather.cloudiness*.58);
+      this.material.uniforms.cloudTint.value.lerp(horizon,weather.cloudiness*.3);
+    }
   }
 
   dispose() {

@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {PlantMesh} from './plant-mesh.js';
-import {SALT_CAVE_HALLS,saltCaveStation,saltCaveSection} from './salt-cave.js';
+import {ORIGINAL_SALT_CAVE_HALLS,saltCaveStation,saltCaveSection} from './salt-cave.js';
+import {WESTERN_SALT_CAVE_HALLS} from './salt-cave-extension.js';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),TAU=Math.PI*2;
 /** Four distinct yellow cave plants share the same prepared placement on every
  * device: ribbon kelp, broad fans, cup stalks and soft golden anemones. */
@@ -24,9 +25,10 @@ export function createSaltPlantGeometry(kind){
 }
 /** Author-defined paths populate hall edges while leaving clear swimming lanes. */
 export function saltCavePlantSites(){
- const sites=[],paths=[...SALT_CAVE_HALLS,Array.from({length:12},(_,i)=>{const y=-11500-i*210;return[saltCaveStation(y).x,y];})];
+ const sites=[],originalPaths=[...ORIGINAL_SALT_CAVE_HALLS,Array.from({length:12},(_,i)=>{const y=-11500-i*210;return[saltCaveStation(y).x,y];})];
+ const paths=[...originalPaths,...WESTERN_SALT_CAVE_HALLS.map(hall=>hall.path)];
  for(const [k,path]of paths.entries())for(let i=1;i<path.length;i++){
-  const a=path[i-1],b=path[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]),count=Math.ceil(length/42),nx=-(b[1]-a[1])/length,ny=(b[0]-a[0])/length;
+  const a=path[i-1],b=path[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]),count=Math.ceil(length/(k<originalPaths.length?42:135)),nx=-(b[1]-a[1])/length,ny=(b[0]-a[0])/length;
   for(let j=0;j<count;j++)for(const side of[-1,1]){
    if((j+i+k)%9===1&&side<0)continue;
    const t=(j+.3+.24*Math.sin(j*3+i))/count,offset=side*(70+40*Math.sin(j*2+i+k)),x=a[0]+(b[0]-a[0])*t+nx*offset,y=a[1]+(b[1]-a[1])*t+ny*offset,q=saltCaveSection(x,y);

@@ -7,6 +7,8 @@ import { FORTRESS_LAYOUT, FORTRESS_CANNON_MOUNTS, FORTRESS_CREW_SEATS } from './
 import { COPPER_MEGA_DRILL, initializeMegaDrill, updateMegaDrill, megaDrillReactorDamage,
   fabricateMegaDrillRobot, spawnMegaDrillDrone } from './mega-drill-combat.js';
 import { megaDrillFloor, separateMegaDrillPlayer } from './mega-drill-collision.js';
+import { MEGA_DRILL_LAYOUT } from './mega-drill-layout.js';
+import { MEGA_DRILL_JOINT_LAP, getMegaDrillSegmentPoses, megaDrillRoomPoint, megaDrillBounds } from './mega-drill-motion.js';
 import { pendingMegaDrillCrew, spawnMegaDrillCrew, syncMegaDrillOccupant,
   updateMegaDrillOccupant, releaseMegaDrillOccupants } from './mega-drill-occupants.js';
 export { COPPER_MEGA_DRILL } from './mega-drill-combat.js';
@@ -30,6 +32,19 @@ import { ULTRA_ROOF_MISSILE_KIND } from './mech-ultra-roof-missiles.js';
 import { beginUltraEncounter, advanceUltraEncounter } from './mech-ultra-encounter.js';
 import { ultraRimMinerSpawn, ultraRimSpecialSpawn } from './mech-ultra-spawns.js';
 import { ultraFloor, separateUltraPlayer, separateUltraCover, ultraCoverBlocks, ultraInLava, ultraHullBlocks } from './mech-ultra-collision.js';
+import { STORY_LEVELS, STORY_SCENES, STORY_COLOSSEUM_BOSSES, createStoryState, setStoryLevel } from './story-state.js';
+import { COPPER_HILLS_CATALOG, COPPER_HILLS_TYPES, COPPER_HILLS_MIX,
+  initializeCopperHillsEnemy, updateCopperHillsEnemy } from './copper-hills-combat.js';
+import { COPPER_HILLS_GRID, copperHillsHeightAt } from './copper-hills-layout.js';
+import { COPPER_HILLS_TRAIN, updateCopperHillsTrain } from './copper-hills-train.js';
+import { advanceTrainPush, trainActorMass } from './train-impact.js';
+import { addCombatImpulse, advanceCombatImpulse, separationShares, resolveCombatContact } from './actor-physics.js';
+import { GIANT_COPPER_HOUND, initializeGiantHound, updateGiantHound, constrainGiantHound } from './giant-copper-hound-combat.js';
+import { GIANT_HOUND_LAYOUT } from './giant-hound-layout.js';
+import { giantHoundFloor, separateGiantHoundPlayer, captureGiantHoundPassenger,
+  carryGiantHoundPassenger, giantHoundHullBlocks } from './giant-hound-collision.js';
+export { COPPER_HILLS_CATALOG } from './copper-hills-combat.js';
+export { GIANT_COPPER_HOUND } from './giant-copper-hound-combat.js';
 export { MECH_SPIDER_TANK_ULTRA } from './mech-ultra-combat.js';
 
 const TAU = Math.PI * 2;
@@ -38,6 +53,7 @@ const length = (x, z) => Math.hypot(x, z);
 const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const TYPES = {
+  ...Object.fromEntries(COPPER_HILLS_CATALOG.map(entry => [entry.id, entry])),
   'miner-bot': MINER_BOT,
   ling: { name: 'Tri Ling', hp: 44, radius: 0.65, speed: 3.5, range: 1.6, windup: 0.58, recovery: 0.95, damage: 13, score: 100 },
   brain: { name: 'Tri Brain', hp: 65, radius: 0.95, speed: 2.5, range: 12, windup: 0.9, recovery: 1.5, damage: 17, score: 180 },
@@ -68,11 +84,11 @@ const COLOSSEUM_LATE_TYPES = Object.freeze(['copper-drill-worm', 'copper-head-ca
 const HOUND_TYPE = 'copper-drill-hound';
 const COLOSSEUM_EXCLUSIVE_TYPES = Object.freeze([...COLOSSEUM_LATE_TYPES, HOUND_TYPE, 'copper-repair-drone']);
 const RIDER_SEAT = Object.freeze({ x: 0, y: .95, z: -.15, scale: .8 });
-const SPATIAL_EXTENTS = Object.freeze({ 'copper-tron-1000': 6.8, 'copper-drill-worm': 3.6, [HOUND_TYPE]: 3.25, 'copper-fortress': 6.8, 'copper-mega-drill': 17.2, 'copper-spider-drone': 4.8, 'copper-mine-walker': MINE_WALKER_FOOTPRINT_RADIUS, [MECH_SPIDER_TANK_ULTRA.id]: 130 });
+const SPATIAL_EXTENTS = Object.freeze({ [GIANT_COPPER_HOUND.id]: 12, 'copper-tron-1000': 6.8, 'copper-drill-worm': 3.6, [HOUND_TYPE]: 3.25, 'copper-fortress': 6.8, 'copper-mega-drill': 17.2, 'copper-spider-drone': 4.8, 'copper-mine-walker': MINE_WALKER_FOOTPRINT_RADIUS, [MECH_SPIDER_TANK_ULTRA.id]: 130 });
 const HOUND_LEG_IDS = Object.freeze(Array.from({ length: 4 }, (_, index) => `hound-leg-${index}`));
 const HOUND_MAX_DROP = .57;
 function validateArena(arenaId, colosseumMode) {
-  if (!['bonefields', 'colosseum', 'drill-mine'].includes(arenaId)) throw new RangeError(`Unknown arena: ${String(arenaId)}`);
+  if (!['bonefields', 'colosseum', 'drill-mine', 'copper-hills'].includes(arenaId)) throw new RangeError(`Unknown arena: ${String(arenaId)}`);
   if (!['copper', 'knight'].includes(colosseumMode)) throw new RangeError(`Unknown Colosseum mode: ${String(colosseumMode)}`);
 }
 function copyVoxelState(value, label, maxCount = 32000, maxEntries = 64) {
@@ -113,18 +129,50 @@ export const COPPER_TRON = Object.freeze({ id: 'copper-tron-1000', name: 'Copper
 export const COPPER_FORTRESS = Object.freeze({ id: 'copper-fortress', name: 'Copper Fortress', hp: 10000, radius: 4.5,
   speed: .7, range: 15, windup: 1.2, recovery: 2.8, damage: 24, score: 6000,
   attacks: Object.freeze(['cannons', 'catapult']) });
-const BOSSES = Object.fromEntries([...BOSS_CATALOG, COPPER_TRON, COPPER_FORTRESS, COPPER_MEGA_DRILL, COPPER_SPIDER_DRONE, COPPER_MINE_WALKER, MECH_SPIDER_TANK_ULTRA].map((boss) => [boss.id, boss]));
+const BOSSES = Object.fromEntries([...BOSS_CATALOG, COPPER_TRON, COPPER_FORTRESS, COPPER_MEGA_DRILL, COPPER_SPIDER_DRONE, COPPER_MINE_WALKER, MECH_SPIDER_TANK_ULTRA, GIANT_COPPER_HOUND].map((boss) => [boss.id, boss]));
 const COPPER_BOSSES = Object.freeze([BOSS_CATALOG[0], COPPER_TRON, COPPER_FORTRESS, COPPER_MEGA_DRILL]);
+export const COPPER_HILLS_BOSSES = Object.freeze([GIANT_COPPER_HOUND]);
 export const DRILL_MINE_BOSSES = Object.freeze([COPPER_SPIDER_DRONE, COPPER_MINE_WALKER, Object.freeze({ ...COPPER_MEGA_DRILL, unlockWave: 10 }), MECH_SPIDER_TANK_ULTRA]);
 const COLOSSEUM_MIX = Object.freeze(['copper-robot', 'copper-robot', 'copper-robot', 'knight']);
 const TRON_LEG_ANGLES = Object.freeze([Math.PI, Math.PI / 3, -Math.PI / 3]);
 /** Both legacy Colosseum aliases share the robot roster and its Copper Giant. */
 export function availableBossCatalog({ arenaId = 'bonefields', colosseumMode = 'copper' } = {}) {
   validateArena(arenaId, colosseumMode);
+  if (arenaId === 'copper-hills') return COPPER_HILLS_BOSSES;
   return arenaId === 'drill-mine' ? DRILL_MINE_BOSSES : arenaId === 'bonefields' ? BOSS_CATALOG : COPPER_BOSSES;
 }
 const MAX_ACTORS = 18, MAX_PROJECTILES = 64, MAX_HAZARDS = 48;
 const MAX_SCORE = Number.MAX_SAFE_INTEGER;
+
+/** Exact maximum of the triangulated terrain inside a convex hull footprint. */
+function hillsHeightUnderPolygon(points) {
+  const cell = COPPER_HILLS_GRID.cellSize;
+  let maximum = 0;
+  const sample = (x, z) => { maximum = Math.max(maximum, copperHillsHeightAt(x, z)); };
+  const inside = (x, z) => points.every((a, index) => {
+    const b = points[(index + 1) % points.length];
+    return (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x) >= -1e-8;
+  });
+  const minX = Math.min(...points.map(point => point.x)), maxX = Math.max(...points.map(point => point.x));
+  const minZ = Math.min(...points.map(point => point.z)), maxZ = Math.max(...points.map(point => point.z));
+  for (let x = Math.ceil(minX / cell) * cell; x <= maxX; x += cell) {
+    for (let z = Math.ceil(minZ / cell) * cell; z <= maxZ; z += cell) if (inside(x, z)) sample(x, z);
+  }
+  // A linear triangle reaches its maximum at a vertex of its intersection
+  // with the footprint: grid vertices, room corners, or crossed grid edges.
+  for (let index = 0; index < points.length; index++) {
+    const a = points[index], b = points[(index + 1) % points.length]; sample(a.x, a.z);
+    for (const coordinate of [point => point.x, point => point.z, point => point.x + point.z]) {
+      const start = coordinate(a), end = coordinate(b), delta = end - start;
+      if (Math.abs(delta) < 1e-10) continue;
+      for (let line = Math.ceil(Math.min(start, end) / cell) * cell; line <= Math.max(start, end); line += cell) {
+        const fraction = (line - start) / delta;
+        sample(a.x + (b.x - a.x) * fraction, a.z + (b.z - a.z) * fraction);
+      }
+    }
+  }
+  return maximum;
+}
 
 /** Stable encounter rolls use both halves of a safe integer wave number. */
 function encounterRoll(wave, slot, salt = 0) {
@@ -139,6 +187,14 @@ function encounterRoll(wave, slot, salt = 0) {
 export function getWavePlan(requestedWave, { arenaId = 'bonefields', colosseumMode = 'copper' } = {}) {
   validateArena(arenaId, colosseumMode);
   const wave = clamp(Math.floor(finite(requestedWave, 1)), 1, Number.MAX_SAFE_INTEGER);
+  if (arenaId === 'copper-hills') {
+    const boss = wave % 5 === 0 ? GIANT_COPPER_HOUND : null;
+    return { wave, boss, extraBosses: [],
+      composition: Array.from({ length: Math.min(boss ? 8 : 14, 4 + Math.floor((wave - 1) * 1.25)) },
+        (_, index) => COPPER_HILLS_MIX[index % COPPER_HILLS_MIX.length]),
+      hpScale: 1 + Math.min(2.2, (wave - 1) * .022), speedScale: 1 + Math.min(.45, (wave - 1) * .0075),
+      damageScale: 1 + Math.min(1.2, (wave - 1) * .014) };
+  }
   if (arenaId === 'drill-mine') {
     if (wave === 50) return { wave, boss: MECH_SPIDER_TANK_ULTRA, extraBosses: [], composition: [], hpScale: 1, speedScale: 1, damageScale: 1, final: true };
     const scheduled = [...(wave % 10 === 0 ? [DRILL_MINE_BOSSES[2]] : []),
@@ -202,7 +258,7 @@ export class ArenaGame {
   get arenaSpawnRadius() { return getArenaSpawnRadius(this.state.arenaId); }
   get actorLimit() {
     return this.state.arenaId === 'drill-mine' && !this.isPractice()
-      && ['endless', 'survival'].includes(this.state.gameMode) ? MINE_ACTOR_LIMIT : MAX_ACTORS;
+      && ['endless', 'survival', 'story'].includes(this.state.gameMode) ? MINE_ACTOR_LIMIT : MAX_ACTORS;
   }
   constructor({ random = Math.random } = {}) {
     if (typeof random !== 'function') throw new TypeError('ArenaGame random must be a function.');
@@ -219,11 +275,11 @@ export class ArenaGame {
     return {
       mode: 'menu', gameMode: 'endless', arenaId: 'bonefields', colosseumMode: 'copper', wave: 0, maxWaves: null, endless: true, practice: false, practiceTarget: null, score: 0, kills: 0, elapsed: 0,
       upgradeLevels: Object.fromEntries(UPGRADE_IDS.map(id => [id, 0])),
-      player: { x: 0, z: 0, angle: 0, elevation: 0, groundHeight: 0, groundActorId: null, jumpVelocity: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
+      player: { x: 0, z: 0, angle: 0, elevation: 0, groundHeight: 0, groundActorId: null, jumpVelocity: 0, impulseX: 0, impulseZ: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
         attackCooldown: 0, dashCooldown: 0, kickCooldown: 0, dashTime: 0, invulnerable: 0, blocking: false, slowTime: 0,
         attackDuration: .38, dashDuration: 1.4, kickDuration: 2.5, moveSpeed: 7.3, armor: 0,
         staminaRegen: 29, killHealing: 3, kickDamage: 14, kickKnockback: 19, bladePower: 1 },
-      enemies: [], projectiles: [], hazards: [], upgrades: [], wavePlan: null, survival: null, ultraEncounter: null,
+      enemies: [], projectiles: [], hazards: [], upgrades: [], wavePlan: null, survival: null, ultraEncounter: null, story: null, hillsTrain: null,
     };
   }
 
@@ -235,17 +291,26 @@ export class ArenaGame {
     this.dashInterval = 1.4;
     this.lastDirection = { x: 0, z: 1 };
     this.dashDirection = { x: 0, z: 1 };
+    this.storyCheckpoint = null;
+    this.pausedMode = null;
   }
 
   start({ gameMode = 'endless', arenaId = 'bonefields', colosseumMode = 'copper' } = {}) {
-    if (!['endless', 'survival'].includes(gameMode)) throw new RangeError(`Unknown game mode: ${String(gameMode)}`);
+    if (!['endless', 'survival', 'story'].includes(gameMode)) throw new RangeError(`Unknown game mode: ${String(gameMode)}`);
     validateArena(arenaId, colosseumMode);
     this.resetRun();
     this.state.gameMode = gameMode;
-    this.state.arenaId = arenaId;
-    this.state.colosseumMode = colosseumMode;
+    this.state.arenaId = gameMode === 'story' ? 'colosseum' : arenaId;
+    this.state.colosseumMode = gameMode === 'story' ? 'copper' : colosseumMode;
     this.state.mode = 'playing';
     this.emit('start', this.state.player);
+    if (gameMode === 'story') {
+      this.state.endless = false;
+      this.state.maxWaves = STORY_LEVELS.length;
+      this.state.story = createStoryState();
+      this.playStoryScene('capture');
+      return;
+    }
     if (gameMode === 'survival') {
       this.state.wave = 1;
       this.state.wavePlan = getWavePlan(1, this.state);
@@ -258,6 +323,7 @@ export class ArenaGame {
           spiderDronesSpawned: 0, lastSpiderDroneLevel: 0, nextSpiderDroneIn: 90,
           mineWalkersSpawned: 0, mineWalkerCrewSpawned: 0, lastMineWalkerLevel: 0, nextMineWalkerIn: 150,
           mineEncounterIndex: 0, mineTunnelIndex: 0, mineSpecialIndex: 0 } : {}) };
+      if (arenaId === 'copper-hills') Object.assign(this.state.survival, { lastHoundLevel: 0, nextBossIn: 120 });
       if (arenaId === 'drill-mine') this.state.survival.nextBossIn = 90;
       if (arenaId === 'drill-mine') {
         for (let tunnel = 0; tunnel < DRILL_MINE_TUNNELS.length; tunnel++) this.spawnMineMinerBatch(tunnel);
@@ -274,22 +340,91 @@ export class ArenaGame {
     this.emit('start', this.state.player);
   }
 
+  playStoryScene(sceneId) {
+    const scene = Object.hasOwn(STORY_SCENES, sceneId) ? STORY_SCENES[sceneId] : null;
+    if (!scene || !this.state.story) throw new RangeError(`Unknown Story scene: ${String(sceneId)}`);
+    Object.assign(this.state.story, { scene: sceneId, elapsed: 0, duration: scene.duration });
+    this.state.mode = 'cinematic';
+    this.state.enemies = []; this.state.projectiles = []; this.state.hazards = []; this.state.upgrades = [];
+    this.emit('storyscene', this.state.player, { scene: sceneId });
+  }
+
+  advanceStoryScene(dt) {
+    const story = this.state.story;
+    if (this.state.mode !== 'cinematic' || !story?.scene) return false;
+    story.elapsed = Math.min(story.duration, story.elapsed + dt);
+    if (story.elapsed >= story.duration - 1e-9) this.skipStoryScene();
+    return true;
+  }
+
+  /** Continue advances a caption beat; Skip completes the whole current scene. */
+  continueStoryScene() {
+    const story = this.state.story;
+    if (this.state.mode !== 'cinematic' || !story?.scene) return false;
+    const next = STORY_SCENES[story.scene].beats.find(beat => beat.at > story.elapsed + 1e-9);
+    if (!next) return this.skipStoryScene();
+    story.elapsed = next.at;
+    return true;
+  }
+
+  skipStoryScene() {
+    const story = this.state.story;
+    if (this.state.mode !== 'cinematic' || !story?.scene) return false;
+    const scene = story.scene;
+    Object.assign(story, { scene: null, elapsed: 0, duration: 0 });
+    if (scene === 'ending') {
+      story.completed = true; this.state.mode = 'victory';
+      this.emit('storycomplete', this.state.player); this.emit('victory', this.state.player);
+      return true;
+    }
+    this.resetStoryPlayer();
+    this.state.mode = 'playing';
+    this.spawnWave();
+    return true;
+  }
+
+  resetStoryPlayer({ fullHealth = false } = {}) {
+    const hp = this.state.player.hp;
+    this.state.player = this.createState().player;
+    this.applyUpgradeStats();
+    const player = this.state.player;
+    player.hp = fullHealth ? player.maxHp : Math.min(player.maxHp, hp);
+    player.stamina = player.maxStamina; player.invulnerable = 1;
+    this.lastDirection = { x: 0, z: 1 }; this.dashDirection = { x: 0, z: 1 };
+  }
+
+  /** Retry restores the current encounter checkpoint without replaying prior chapters. */
+  retryStoryLevel() {
+    const checkpoint = this.storyCheckpoint, story = this.state.story;
+    if (this.state.gameMode !== 'story' || this.state.mode !== 'dead' || !story || !checkpoint) return false;
+    Object.assign(this.state, { score: checkpoint.score, kills: checkpoint.kills, elapsed: checkpoint.elapsed,
+      wave: checkpoint.levelIndex, ultraEncounter: null, mode: 'playing' });
+    Object.assign(story, { scene: null, elapsed: 0, duration: 0, defeatedBosses: [...checkpoint.defeatedBosses] });
+    this.resetStoryPlayer({ fullHealth: true });
+    this.spawnWave();
+    return true;
+  }
+
   startBossPractice(type, { arenaId = 'bonefields', colosseumMode = 'copper' } = {}) {
     const index = BOSS_CATALOG.findIndex((boss) => boss.id === type);
     if (!Object.hasOwn(BOSSES, type)) throw new RangeError(`Unknown arena boss: ${String(type)}`);
     validateArena(arenaId, colosseumMode);
+    if (arenaId === 'copper-hills' && type !== GIANT_COPPER_HOUND.id) throw new RangeError('Copper Hills boss practice only allows the Giant Copper Hound.');
+    if (arenaId !== 'copper-hills' && type === GIANT_COPPER_HOUND.id) throw new RangeError('Giant Copper Hound belongs to Copper Hills.');
     if (BOSSES[type].exclusiveArena && BOSSES[type].exclusiveArena !== arenaId) throw new RangeError(`${BOSSES[type].name} belongs to the Drill Mine.`);
     if (!availableBossCatalog({ arenaId, colosseumMode }).some(boss => boss.id === type)) {
       if (arenaId === 'drill-mine') throw new RangeError('Drill Mine boss practice only allows its Spider Drone, Mine Walker and Mega Drill.');
       throw new RangeError(arenaId === 'colosseum' ? 'Colosseum boss practice only allows Copper Giant and Copper Tron 1000.'
         : 'Copper Tron 1000 belongs to the Colosseum preview.');
     }
-    this.beginPractice(type, { arenaId, colosseumMode }, type === MECH_SPIDER_TANK_ULTRA.id ? 50 : type === COPPER_MINE_WALKER.id ? 6 : type === COPPER_SPIDER_DRONE.id ? 4 : type === COPPER_MEGA_DRILL.id ? arenaId === 'drill-mine' ? 10 : 30 : type === COPPER_FORTRESS.id ? 10 : type === COPPER_TRON.id ? 3 : (index + 1) * 5);
+    this.beginPractice(type, { arenaId, colosseumMode }, type === GIANT_COPPER_HOUND.id ? 5 : type === MECH_SPIDER_TANK_ULTRA.id ? 50 : type === COPPER_MINE_WALKER.id ? 6 : type === COPPER_SPIDER_DRONE.id ? 4 : type === COPPER_MEGA_DRILL.id ? arenaId === 'drill-mine' ? 10 : 30 : type === COPPER_FORTRESS.id ? 10 : type === COPPER_TRON.id ? 3 : (index + 1) * 5);
   }
 
   startCreaturePractice(type, { arenaId = 'bonefields', colosseumMode = 'copper' } = {}) {
     if (!Object.hasOwn(TYPES, type)) throw new RangeError(`Unknown arena creature: ${String(type)}`);
     validateArena(arenaId, colosseumMode);
+    if (arenaId === 'copper-hills' && !COPPER_HILLS_TYPES.includes(type)) throw new RangeError('Copper Hills practice only allows its Hill Bot and train Conductor.');
+    if (arenaId !== 'copper-hills' && COPPER_HILLS_TYPES.includes(type)) throw new RangeError(`${TYPES[type].name} belongs to Copper Hills.`);
     if (arenaId === 'drill-mine' && !DRILL_MINE_TYPES.includes(type)) throw new RangeError('Drill Mine practice only allows its miners, worms and hounds.');
     if (arenaId !== 'drill-mine' && type === MINER_BOT.id) throw new RangeError('Miner Bot belongs to the Drill Mine.');
     if (arenaId === 'colosseum' && !COLOSSEUM_TYPES.includes(type)) {
@@ -313,11 +448,22 @@ export class ArenaGame {
 
   spawnWave() {
     const state = this.state;
+    const storyLevel = state.gameMode === 'story' ? STORY_LEVELS[state.wave] : null;
+    if (state.gameMode === 'story' && !storyLevel) throw new RangeError('The Story campaign has no further levels.');
     state.wave = Math.min(Number.MAX_SAFE_INTEGER, state.wave + 1);
     state.projectiles = [];
     state.hazards = [];
     state.upgrades = [];
-    const normalPlan = getWavePlan(state.wave, state);
+    if (storyLevel) {
+      setStoryLevel(state.story, storyLevel.index);
+      state.arenaId = storyLevel.arenaId;
+      this.storyCheckpoint = { levelIndex: storyLevel.index, score: state.score, kills: state.kills, elapsed: state.elapsed,
+        defeatedBosses: [...state.story.defeatedBosses] };
+      this.emit('storylevel', state.player, { level: state.wave, chapter: storyLevel.chapter, arenaId: state.arenaId });
+    }
+    const basePlan = getWavePlan(storyLevel?.encounterWave ?? state.wave, state);
+    const normalPlan = storyLevel ? { ...basePlan, wave: state.wave, boss: BOSSES[storyLevel.bossIds[0]] ?? null,
+      extraBosses: storyLevel.bossIds.slice(1).map(type => BOSSES[type]), composition: [...storyLevel.composition] } : basePlan;
     const plan = this.isPractice() ? { ...normalPlan, boss: BOSSES[state.practiceTarget] ?? null,
       extraBosses: [], composition: Object.hasOwn(BOSSES, state.practiceTarget) ? [] : [state.practiceTarget] } : normalPlan;
     state.wavePlan = plan;
@@ -398,6 +544,7 @@ export class ArenaGame {
   isMegaDrillPoseAllowed(pose) { return this.state.arenaId !== 'drill-mine' || mineMegaPoseAllowed(pose); }
 
   constrainArenaActor(actor, previous) {
+    if (actor.type === GIANT_COPPER_HOUND.id) constrainGiantHound(actor, this.arenaBounds);
     if (this.state.ultraEncounter) {
       if (actor !== this.state.player && !actor.boss && !actor.pinnedCrew && !actor.mounted && !actor.spirit
         && actor.megaDrillId == null && actor.mineWalkerId == null && !['brain', 'copper-repair-drone'].includes(actor.type)) {
@@ -411,6 +558,11 @@ export class ArenaGame {
   createEnemy(type, x, z, spawnData = {}) {
     const stats = this.enemyStats(type);
     if (!stats) throw new RangeError(`Unknown arena creature: ${String(type)}`);
+    const ownedHillHound = this.state.arenaId === 'copper-hills' && type === HOUND_TYPE
+      && this.state.enemies.some(owner => owner.id === spawnData.ownerId && owner.type === GIANT_COPPER_HOUND.id && owner.hp > 0);
+    if (this.state.gameMode !== 'war' && this.state.arenaId === 'copper-hills' && !COPPER_HILLS_TYPES.includes(type) && type !== GIANT_COPPER_HOUND.id && !ownedHillHound) throw new RangeError(`Copper Hills cannot naturally spawn ${stats.name}.`);
+    if (this.state.gameMode !== 'war' && this.state.arenaId !== 'copper-hills' && COPPER_HILLS_TYPES.includes(type)) throw new RangeError(`${stats.name} belongs to Copper Hills.`);
+    if (this.state.gameMode !== 'war' && this.state.arenaId !== 'copper-hills' && type === GIANT_COPPER_HOUND.id) throw new RangeError('Giant Copper Hound belongs to Copper Hills.');
     if (stats.exclusiveArena && stats.exclusiveArena !== this.state.arenaId) throw new RangeError(`${stats.name} belongs to the Drill Mine.`);
     const mine = this.state.arenaId === 'drill-mine';
     const owned = mine && this.state.enemies.some(owner => owner.id === spawnData.ownerId && owner.hp > 0
@@ -419,14 +571,14 @@ export class ArenaGame {
           && (owner.type === COPPER_MEGA_DRILL.id || type === 'copper-repair-drone' && owner.type === COPPER_SPIDER_DRONE.id)));
     if (this.state.gameMode !== 'war' && mine && !DRILL_MINE_TYPES.includes(type) && !DRILL_MINE_BOSSES.some(boss => boss.id === type) && !owned) throw new RangeError(`Drill Mine cannot naturally spawn ${stats.name}.`);
     if (this.state.gameMode !== 'war' && !mine && type === MINER_BOT.id) throw new RangeError('Miner Bot belongs to the Drill Mine.');
-    if (this.state.gameMode !== 'war' && !['colosseum', 'drill-mine'].includes(this.state.arenaId) && COLOSSEUM_EXCLUSIVE_TYPES.includes(type)) throw new RangeError(`${stats.name} belongs to the Colosseum.`);
+    if (this.state.gameMode !== 'war' && !['colosseum', 'drill-mine'].includes(this.state.arenaId) && COLOSSEUM_EXCLUSIVE_TYPES.includes(type) && !ownedHillHound) throw new RangeError(`${stats.name} belongs to the Colosseum.`);
     if (this.state.gameMode !== 'war' && [COPPER_TRON.id, COPPER_FORTRESS.id, ...(!mine ? [COPPER_MEGA_DRILL.id] : [])].includes(type) && this.state.arenaId !== 'colosseum') throw new RangeError(`${stats.name} belongs to the Colosseum preview.`);
     if (this.state.gameMode !== 'war' && this.state.arenaId === 'colosseum' && !COLOSSEUM_TYPES.includes(type)
       && !availableBossCatalog(this.state).some(boss => boss.id === type)) {
       throw new RangeError(`Colosseum cannot spawn ${stats.name}.`);
     }
     const plan = this.state.wavePlan ?? getWavePlan(this.state.wave, this.state);
-    const hp = [COPPER_FORTRESS.id, COPPER_MEGA_DRILL.id, COPPER_SPIDER_DRONE.id, COPPER_MINE_WALKER.id, MECH_SPIDER_TANK_ULTRA.id, 'copper-repair-drone'].includes(type) ? stats.hp : Math.round(stats.hp * plan.hpScale);
+    const hp = [GIANT_COPPER_HOUND.id, COPPER_FORTRESS.id, COPPER_MEGA_DRILL.id, COPPER_SPIDER_DRONE.id, COPPER_MINE_WALKER.id, MECH_SPIDER_TANK_ULTRA.id, 'copper-repair-drone'].includes(type) ? stats.hp : Math.round(stats.hp * plan.hpScale);
     const enemy = { id: this.nextId++, type, name: stats.name ?? type, boss: Boolean(BOSSES[type]),
       x: clamp(x, -this.arenaBounds.x + 1, this.arenaBounds.x - 1), z: clamp(z, -this.arenaBounds.z + 1, this.arenaBounds.z - 1), angle: Math.atan2(-x, -z), hp, maxHp: hp, radius: stats.radius,
       phase: 'chase', phaseTime: 0, impulseX: 0, impulseZ: 0, crippled: false,
@@ -449,6 +601,8 @@ export class ArenaGame {
     if (type === COPPER_SPIDER_DRONE.id) { initializeSpiderDrone(enemy); enemy.droneCooldown = 5; }
     if (type === COPPER_MINE_WALKER.id) initializeMineWalker(enemy);
     if (type === MECH_SPIDER_TANK_ULTRA.id) initializeMechUltra(enemy);
+    if (COPPER_HILLS_TYPES.includes(type)) initializeCopperHillsEnemy(enemy);
+    if (type === GIANT_COPPER_HOUND.id) initializeGiantHound(enemy, this.arenaBounds);
     if (type === COPPER_TRON.id) Object.assign(enemy, { legAngle: enemy.angle, supportHeight: 5.2, bodyDrop: 0, dropVelocity: 0,
       balanceState: null, balanceTiltX: 0, balanceTiltZ: 0, balanceTargetX: 0, balanceTargetZ: 0, partialDropTarget: 0,
       gunAvailable: true, weaponState: null, weaponsRemaining: {}, structureState: null, supportsLost: 0,
@@ -456,6 +610,7 @@ export class ArenaGame {
       gunCooldown: 1, shotClock: 0, burstTime: 0, jumpCooldown: 1, jumpsUsed: 0, jumping: false, jumpProgress: 0,
       missileCooldown: 6, missileWindup: 0, missileFlash: 0,
       retreating: false, animationPhase: 'idle' });
+    this.syncEnemyTerrain(enemy);
     this.emit('spawn', enemy, { id: enemy.id, enemyType: type, boss: enemy.boss, ...spawnData });
     return enemy;
   }
@@ -483,6 +638,7 @@ export class ArenaGame {
     rider.z = mount.z - RIDER_SEAT.x * sine + RIDER_SEAT.z * cosine;
     rider.elevation = mount.elevation + RIDER_SEAT.y - finite(mount.bodyDrop);
     rider.impulseX = 0; rider.impulseZ = 0;
+    this.rememberEnemyTerrain(rider);
     return true;
   }
 
@@ -496,6 +652,7 @@ export class ArenaGame {
     }
     rider.mountId = null; rider.mounted = false; rider.modelScale = 1;
     rider.dismountVelocity = 0;
+    this.rememberEnemyTerrain(rider);
   }
 
   fortressPoint(fortress, point) {
@@ -525,12 +682,14 @@ export class ArenaGame {
   updateFortressCrew(crew) {
     const fortress = this.state.enemies.find(actor => actor.id === crew.fortressId && actor.hp > 0);
     if (!fortress) {
+      this.rememberEnemyTerrain(crew);
       crew.fortressId = null; crew.crewOf = null; crew.pinnedCrew = false; crew.controlling = false; crew.modelScale = 1; crew.dismountVelocity = 0;
       return false;
     }
     const seat = FORTRESS_CREW_SEATS[crew.crewSeat], point = this.fortressPoint(fortress, seat);
     crew.x = point.x; crew.z = point.z; crew.elevation = point.y;
     crew.impulseX = 0; crew.impulseZ = 0;
+    this.rememberEnemyTerrain(crew);
     return true;
   }
 
@@ -565,8 +724,10 @@ export class ArenaGame {
   }
 
   update(delta, input = {}) {
-    if (this.state.mode !== 'playing') return;
     const dt = clamp(finite(delta), 0, 0.05);
+    if (this.state.mode === 'cinematic') { this.advanceStoryScene(dt); return; }
+    if (this.state.mode !== 'playing') return;
+    this.recordTrainPositions();
     const floor = this.updatePlayerMovement(dt, input);
     this.state.elapsed = Math.min(MAX_SCORE, this.state.elapsed + dt);
     if (this.state.ultraEncounter && !this.state.ultraEncounter.complete) {
@@ -589,6 +750,8 @@ export class ArenaGame {
     this.updateProjectiles(dt);
     this.updateHazards(dt);
     this.updateUltraLava();
+    updateCopperHillsTrain(this, dt);
+    this.updateTrainPush(dt);
     if (this.state.gameMode === 'survival' && this.state.mode === 'playing') this.updateSurvival(dt);
     else this.checkWave();
   }
@@ -601,7 +764,7 @@ export class ArenaGame {
   /** Shared human movement/cooldowns, also used by a possessed War fighter. */
   updatePlayerMovement(dt, input = {}) {
     const player = this.state.player;
-    this.previousPlayerPosition = { x: player.x, z: player.z };
+    this.previousPlayerPosition = { x: player.x, z: player.z, elevation: player.elevation };
     for (const name of ['attackCooldown', 'dashCooldown', 'kickCooldown', 'dashTime', 'invulnerable', 'slowTime']) {
       player[name] = Math.max(0, player[name] - dt);
     }
@@ -624,6 +787,7 @@ export class ArenaGame {
     const speed = player.dashTime > 0 ? 23 : player.moveSpeed * (player.blocking ? 3.2 / 7.3 : 1) * (player.slowTime > 0 ? 0.55 : 1);
     player.x = clamp(player.x + x * speed * dt, -this.arenaBounds.x, this.arenaBounds.x);
     player.z = clamp(player.z + z * speed * dt, -this.arenaBounds.z, this.arenaBounds.z);
+    this.updateCombatMotion(player, dt);
     this.constrainArenaActor(player, this.previousPlayerPosition);
     this.resolvePlayerFloor(wasGrounded, floor.height);
     return { wasGrounded, height: floor.height };
@@ -734,10 +898,7 @@ export class ArenaGame {
     enemy.hp = Math.max(0, enemy.hp - amount);
     const player = this.state.player;
     const dx = enemy.x - player.x, dz = enemy.z - player.z;
-    const distance = Math.max(0.01, length(dx, dz));
-    const impulse = (cut.spatialCuts ? 0 : knockback) * (enemy.boss ? 0.15 : 1);
-    enemy.impulseX = dx / distance * impulse;
-    enemy.impulseZ = dz / distance * impulse;
+    if (!cut.spatialCuts) this.applyCombatImpact(enemy, player, knockback, { x: dx, z: dz });
     const hit = { enemyType: enemy.type, amount, id: enemy.id, weapon,
       attackAngle: player.angle, damageRatio: damage / enemy.maxHp,
       healthRatio: enemy.hp / enemy.maxHp, severed: false };
@@ -747,7 +908,7 @@ export class ArenaGame {
     if (enemy.hp === 0) this.finishKill(enemy, weapon);
   }
 
-  finishKill(enemy, weapon = 'sword') {
+  finishKill(enemy, weapon = 'sword', { environmental = false } = {}) {
     if (enemy.defeated) return;
     if (enemy.riderId) {
       const rider = this.state.enemies.find(actor => actor.id === enemy.riderId && actor.hp > 0);
@@ -759,6 +920,9 @@ export class ArenaGame {
     }
     enemy.defeated = true;
     enemy.hp = 0;
+    if (this.state.story && enemy.boss && !this.state.story.defeatedBosses.includes(enemy.type)) {
+      this.state.story.defeatedBosses.push(enemy.type);
+    }
     if (enemy.type === COPPER_FORTRESS.id) for (const crew of this.state.enemies) {
       if (crew.fortressId === enemy.id && crew.hp > 0) this.updateFortressCrew(crew);
     }
@@ -766,11 +930,14 @@ export class ArenaGame {
     if (enemy.type === COPPER_MINE_WALKER.id) releaseMineWalkerOccupants(this, enemy);
     if (enemy.type === MECH_SPIDER_TANK_ULTRA.id) releaseUltraOccupants(this, enemy);
     if (enemy.type === MECH_SPIDER_TANK_ULTRA.id && this.state.ultraEncounter) this.state.ultraEncounter.defeated = true;
-    this.state.kills = Math.min(MAX_SCORE, this.state.kills + 1);
-    this.state.score = Math.min(MAX_SCORE, this.state.score + this.enemyStats(enemy.type).score * this.state.wave);
+    if (!environmental) {
+      this.state.kills = Math.min(MAX_SCORE, this.state.kills + 1);
+      this.state.score = Math.min(MAX_SCORE, this.state.score + this.enemyStats(enemy.type).score * this.state.wave);
+    }
     const player = this.state.player;
-    player.hp = Math.min(player.maxHp, player.hp + player.killHealing + (enemy.boss ? 22 : 0));
-    this.emit('kill', enemy, { enemyType: enemy.type, id: enemy.id, attackAngle: player.angle, weapon, boss: enemy.boss });
+    if (!environmental) player.hp = Math.min(player.maxHp, player.hp + player.killHealing + (enemy.boss ? 22 : 0));
+    this.emit('kill', enemy, { enemyType: enemy.type, id: enemy.id, attackAngle: player.angle, weapon, boss: enemy.boss,
+      ...(environmental ? { environmental: true } : {}) });
     if (enemy.boss || enemy.type === 'spreader') {
       this.state.hazards = this.state.hazards.filter((hazard) => hazard.ownerId !== enemy.id);
       // A fired roof rocket is already ballistic; unopened launch wells and
@@ -841,6 +1008,10 @@ export class ArenaGame {
     const newParts = [...new Set(parts)].filter((part) => !enemy.severedParts.includes(part));
     enemy.severedParts.push(...newParts);
     const removedFraction = clamp(finite(result.removedFraction), 0, 1);
+    if (removedFraction > 0) {
+      const source = this.activeSource ?? this.state.player;
+      this.applyCombatImpact(enemy, source, 4, result.impact);
+    }
     enemy.removedFraction = clamp(enemy.removedFraction + removedFraction, 0, 1);
     if (removedFraction > 0 || result.absorbedHits?.length > 0) enemy.needsVoxelRepair = true;
     if (Number.isFinite(result.repairedCells)) enemy.needsVoxelRepair = result.repairedCells >= 16;
@@ -879,16 +1050,166 @@ export class ArenaGame {
     amount *= 1 - player.armor;
     const contact = source.attackContact ?? source;
     const incomingAngle = Math.atan2(contact.x - player.x, contact.z - player.z);
-    if (player.blocking && player.stamina >= 12 && Math.abs(wrapAngle(incomingAngle - player.angle)) < 1.65) {
+    const blocked = !source.unblockable && player.blocking && player.stamina >= 12 && Math.abs(wrapAngle(incomingAngle - player.angle)) < 1.65;
+    if (blocked) {
       amount *= 0.15;
       player.stamina -= 12;
     }
     amount = Math.ceil(amount);
     player.hp = Math.max(0, player.hp - amount);
+    if (amount > 0 && !blocked && !source.environmental && !source.noCombatImpulse
+      && !['infection', 'frost'].includes(source.type) && contact !== player) {
+      this.applyCombatImpact(player, contact, Math.min(8, 3 + amount * .06));
+    }
     player.invulnerable = 0.55;
     this.emit('hurt', player, { amount });
     if (player.hp === 0) this.state.mode = 'dead';
     return true;
+  }
+
+  /** Mounted anatomy transfers impact through its owner instead of breaking its attachment pose. */
+  applyCombatImpact(actor, source, strength, direction = null) {
+    const ownerId = actor.mountId ?? actor.fortressId ?? actor.megaDrillId ?? actor.mineWalkerId ?? (actor.ultraCrew ? actor.ownerId : null);
+    const owner = (actor.mounted || actor.pinnedCrew || actor.megaDrillId != null || actor.mineWalkerId != null || actor.ultraCrew && !actor.ultraFalling)
+      && this.state.enemies.find(other => other.id === ownerId && other.hp > 0);
+    const target = owner || actor;
+    const vector = direction && Number.isFinite(direction.x) && Number.isFinite(direction.z) ? direction
+      : { x: actor.x - finite(source?.x, actor.x), z: actor.z - finite(source?.z, actor.z) };
+    return addCombatImpulse(target, vector, strength);
+  }
+
+  /** AI chooses its path first; external momentum then moves every actor through the same constraints. */
+  updateCombatMotion(actor, dt) {
+    if (Math.abs(finite(actor.impulseX)) + Math.abs(finite(actor.impulseZ)) === 0) return;
+    if (actor.mounted || actor.pinnedCrew || actor.megaDrillId != null || actor.mineWalkerId != null || actor.ultraCrew && !actor.ultraFalling) {
+      actor.impulseX = actor.impulseZ = 0; return;
+    }
+    const previous = { x: actor.x, z: actor.z, elevation: actor.elevation };
+    const passenger = actor.type !== GIANT_COPPER_HOUND.id ? this.giantHoundPassenger() : null;
+    const aboard = passenger?.groundActorId === actor.id;
+    advanceCombatImpulse(actor, dt, this.arenaBounds);
+    const desired = { x: actor.x, z: actor.z };
+    if (actor.type === COPPER_MEGA_DRILL.id) {
+      const bounds = megaDrillBounds(actor.angle, actor.wormDistance);
+      actor.x = clamp(actor.x, -this.arenaBounds.x - bounds.minX + .02, this.arenaBounds.x - bounds.maxX - .02);
+      actor.z = clamp(actor.z, -this.arenaBounds.z - bounds.minZ + .02, this.arenaBounds.z - bounds.maxZ - .02);
+    } else if (actor.type === COPPER_FORTRESS.id) {
+      actor.x = clamp(actor.x, -this.arenaBounds.x + 8, this.arenaBounds.x - 8);
+      actor.z = clamp(actor.z, -this.arenaBounds.z + 8, this.arenaBounds.z - 8);
+    }
+    this.constrainArenaActor(actor, previous);
+    this.stopBlockedCombatMotion(actor, desired);
+    const dx = actor.x - previous.x, dz = actor.z - previous.z;
+    // Keep the native ballistic route, displaced by the impact rather than snapping back next frame.
+    for (const flight of [actor.launch, actor.jump]) if (flight && typeof flight === 'object') {
+      for (const key of ['x', 'startX', 'targetX']) if (Number.isFinite(flight[key])) flight[key] += dx;
+      for (const key of ['z', 'startZ', 'targetZ']) if (Number.isFinite(flight[key])) flight[key] += dz;
+    }
+    if (aboard) {
+      passenger.x += dx; passenger.z += dz;
+      if (this.previousPlayerPosition) { this.previousPlayerPosition.x += dx; this.previousPlayerPosition.z += dz; }
+    }
+  }
+
+  trainActors() { return [this.state.player, ...this.state.enemies]; }
+
+  /** Physical carriage impacts ignore held shields and never award a combat kill. */
+  damageFromTrain(actor, train) {
+    if (actor.hp <= 0) return 0;
+    const human = actor === this.state.player || actor.playerControlled;
+    const before = actor.hp, source = { x: train.x, z: COPPER_HILLS_TRAIN.trackZ, unblockable: true, environmental: true };
+    if (human) {
+      const player = this.state.player; this.state.player = actor;
+      try {
+        ArenaGame.prototype.hurtPlayer.call(this, COPPER_HILLS_TRAIN.damage, source);
+        if (actor.playerControlled && actor.hp === 0) {
+          this.state.mode = 'playing'; this.finishKill(actor, 'train', { environmental: true });
+        }
+      } finally { this.state.player = player; }
+    } else {
+      actor.hp = Math.max(0, actor.hp - COPPER_HILLS_TRAIN.damage);
+      this.emit('hit', actor, { id: actor.id, enemyType: actor.type, amount: before - actor.hp,
+        weapon: 'train', environmental: true, healthRatio: actor.hp / actor.maxHp });
+      if (actor.hp === 0) this.finishKill(actor, 'train', { environmental: true });
+    }
+    return before - actor.hp;
+  }
+
+  recordTrainPositions() {
+    if (this.state.arenaId !== 'copper-hills') return;
+    for (const actor of this.trainActors()) { actor.trainPreviousX = actor.x; actor.trainPreviousZ = actor.z; }
+  }
+
+  pushFromTrain(actor, train, impact) {
+    if (actor.hp <= 0) return;
+    const ownerId = actor.mountId ?? actor.fortressId ?? actor.megaDrillId ?? actor.mineWalkerId;
+    const owner = (actor.mounted || actor.pinnedCrew || actor.megaDrillId != null || actor.mineWalkerId != null)
+      && this.state.enemies.find(other => other.id === ownerId && other.hp > 0);
+    const target = owner || actor, scale = owner ? (trainActorMass(owner) / impact.mass) ** -.4 : 1;
+    for (const [field, value] of [['trainVelocityX', impact.velocityX * scale], ['trainVelocityZ', impact.velocityZ * scale]]) {
+      target[field] = owner && Math.abs(finite(target[field])) > Math.abs(value) ? target[field] : value;
+    }
+    if (target === actor && (actor === this.state.player || actor.playerControlled)) actor.groundActorId = null;
+    if (!target.boss && !target.playerControlled && target !== this.state.player) {
+      target.phase = 'recover'; target.phaseTime = Math.max(.6, finite(target.phaseTime)); target.attackName = '';
+    }
+  }
+
+  /** Apply train momentum after AI so ordinary movement and vehicle code cannot discard it. */
+  updateTrainPush(dt) {
+    if (this.state.arenaId !== 'copper-hills') return;
+    const human = this.state.player;
+    const carrier = human.hp > 0 && human.groundActorId != null
+      ? this.state.enemies.find(actor => actor.id === human.groundActorId && actor.hp > 0) : null;
+    const carrierBefore = carrier ? { x: carrier.x, z: carrier.z, elevation: carrier.elevation } : null;
+    const houndPassenger = carrier?.type === GIANT_COPPER_HOUND.id
+      ? this.captureGiantPassenger(carrier) : null;
+    for (const actor of this.trainActors()) {
+      if (actor.hp <= 0 || actor.mounted || actor.pinnedCrew || actor.megaDrillId != null || actor.mineWalkerId != null) continue;
+      if (Math.abs(finite(actor.trainVelocityX)) + Math.abs(finite(actor.trainVelocityZ)) < .005) {
+        actor.trainVelocityX = actor.trainVelocityZ = 0; continue;
+      }
+      const previous = { x: actor.x, z: actor.z, elevation: actor.elevation };
+      const isHuman = actor === human || actor.playerControlled;
+      const floor = isHuman ? this.playerFloor(actor.x, actor.z) : null;
+      const grounded = floor && Math.abs(actor.elevation - floor.height) < .05 && actor.jumpVelocity <= 0;
+      const push = advanceTrainPush(actor, dt, this.arenaBounds);
+      actor.x = push.x; actor.z = push.z; actor.trainVelocityX = push.velocityX; actor.trainVelocityZ = push.velocityZ;
+      if (actor.type === COPPER_MEGA_DRILL.id) {
+        const bounds = megaDrillBounds(actor.angle, actor.wormDistance);
+        actor.x = clamp(actor.x, -this.arenaBounds.x - bounds.minX + .02, this.arenaBounds.x - bounds.maxX - .02);
+        actor.z = clamp(actor.z, -this.arenaBounds.z - bounds.minZ + .02, this.arenaBounds.z - bounds.maxZ - .02);
+      } else if (actor.type === COPPER_FORTRESS.id) {
+        actor.x = clamp(actor.x, -this.arenaBounds.x + 8, this.arenaBounds.x - 8);
+        actor.z = clamp(actor.z, -this.arenaBounds.z + 8, this.arenaBounds.z - 8);
+      }
+      this.constrainArenaActor(actor, previous);
+      if (isHuman) {
+        for (const owner of this.state.enemies) if (owner.type === GIANT_COPPER_HOUND.id && owner.hp > 0) {
+          separateGiantHoundPlayer(owner, actor, previous, (x, z) => this.terrainHeightAt(x, z));
+        }
+        this.resolvePlayerFloor(grounded, floor.height);
+        const terrain = this.terrainHeightAt(actor.x, actor.z);
+        if (actor.elevation < terrain) { actor.elevation = terrain; actor.jumpVelocity = 0; }
+      } else this.syncEnemyTerrain(actor);
+    }
+    if (houndPassenger) this.carryGiantPassenger(carrier, houndPassenger);
+    else if (carrier && human.groundActorId === carrier.id) {
+      human.x += carrier.x - carrierBefore.x; human.z += carrier.z - carrierBefore.z;
+      human.elevation += carrier.elevation - carrierBefore.elevation;
+      this.resolvePlayerFloor(human.jumpVelocity <= 0, human.groundHeight);
+    }
+    this.syncTrainAttachments();
+  }
+
+  syncTrainAttachments() {
+    for (const actor of this.state.enemies) {
+      if (actor.hp <= 0) continue;
+      if (actor.mounted) this.updateMountedRider(actor);
+      if (actor.fortressId != null && actor.pinnedCrew) this.updateFortressCrew(actor);
+      if (actor.megaDrillId != null) this.syncMegaDrillOccupant(actor);
+      if (actor.mineWalkerId != null) this.syncMineWalkerOccupant(actor);
+    }
   }
 
   /** A physical shield pose, not invulnerability: the eye, legs and shield remain cuttable. */
@@ -911,11 +1232,60 @@ export class ArenaGame {
   }
 
   spawnMegaDrillCrew(owner) { return spawnMegaDrillCrew(this, owner); }
-  syncMegaDrillOccupant(actor) { return syncMegaDrillOccupant(this, actor); }
+  syncMegaDrillOccupant(actor) {
+    if (actor.megaDrillId != null) this.rememberEnemyTerrain(actor);
+    const result = syncMegaDrillOccupant(this, actor);
+    if (actor.megaDrillId != null) this.rememberEnemyTerrain(actor);
+    return result;
+  }
   spawnMineWalkerCrew(owner) { return spawnMineWalkerCrew(this, owner); }
   syncMineWalkerOccupant(actor) { return syncMineWalkerOccupant(this, actor); }
 
   areAllies() { return true; }
+
+  giantHoundPassenger() {
+    return this.state.gameMode === 'war'
+      ? this.state.enemies.find(actor => actor.playerControlled && actor.hp > 0) ?? null
+      : this.state.player.hp > 0 ? this.state.player : null;
+  }
+
+  captureGiantPassenger(owner) {
+    const player = this.giantHoundPassenger();
+    if (!player) return null;
+    const capture = captureGiantHoundPassenger(owner, player, (x, z) => this.terrainHeightAt(x, z));
+    return capture ? { player, capture } : null;
+  }
+
+  carryGiantPassenger(owner, passenger) {
+    if (!passenger) return;
+    const { player, capture } = passenger, x = player.x, z = player.z, elevation = player.elevation;
+    carryGiantHoundPassenger(owner, player, capture, (px, pz) => this.terrainHeightAt(px, pz));
+    if (this.previousPlayerPosition && player === this.giantHoundPassenger()) {
+      this.previousPlayerPosition.x += player.x - x; this.previousPlayerPosition.z += player.z - z;
+      this.previousPlayerPosition.elevation = finite(this.previousPlayerPosition.elevation, elevation) + player.elevation - elevation;
+    }
+  }
+
+  spawnGiantHoundMinion(owner) {
+    if (this.isPractice() || this.state.mode !== 'playing' || owner.hp <= 0 || this.availableActorSlots(owner) < 1) return null;
+    const sine = Math.sin(owner.angle), cosine = Math.cos(owner.angle);
+    const offset = GIANT_HOUND_LAYOUT.clearance.halfWidth + SPATIAL_EXTENTS[HOUND_TYPE] + .8;
+    const human = this.giantHoundPassenger();
+    for (const side of [-1, 1]) for (const z of [-3, 3, -6, 6]) {
+      const x = owner.x + cosine * side * offset + sine * z, worldZ = owner.z - sine * side * offset + cosine * z;
+      if (Math.abs(x) > this.arenaBounds.x - 3.3 || Math.abs(worldZ) > this.arenaBounds.z - 3.3) continue;
+      if (human && Math.hypot(human.x - x, human.z - worldZ) < 2.8) continue;
+      if (this.state.enemies.some(actor => actor.hp > 0 && Math.hypot(actor.x - x, actor.z - worldZ) < actor.radius + TYPES[HOUND_TYPE].radius + .65)) continue;
+      const hound = this.createEnemy(HOUND_TYPE, x, worldZ, { ownerId: owner.id, team: owner.team });
+      Object.assign(hound, { ownerId: owner.id, giantHoundId: owner.id });
+      if (owner.team) hound.team = owner.team;
+      this.state.enemies.push(hound); owner.houndsSummoned++;
+      if (this.state.survival) { this.state.survival.totalSpawned++; this.state.survival.houndsSummoned = finite(this.state.survival.houndsSummoned) + 1; }
+      this.emit('houndsummon', owner, { id: owner.id, enemyType: owner.type, summonedId: hound.id, summonedType: hound.type });
+      return hound;
+    }
+    return null;
+  }
 
   canFabricateArm(enemy, arm) {
     if (this.isPractice()) return false;
@@ -962,21 +1332,36 @@ export class ArenaGame {
 
   updateEnemy(enemy, dt) {
     if (enemy.hp <= 0) return;
+    this.syncEnemyTerrain(enemy);
+    const passenger = enemy.type === GIANT_COPPER_HOUND.id ? this.captureGiantPassenger(enemy) : null;
     const previous = { x: enemy.x, z: enemy.z, elevation: enemy.elevation };
     if (enemy.tunnelEntry) {
       if (enemy.type === HOUND_TYPE) this.updateHoundGravity(enemy, dt);
       if (Object.hasOwn(GROUND_SUPPORT_PROFILES, enemy.type)) this.updateGroundDrop(enemy, dt);
       const mobility = enemy.type === HOUND_TYPE ? enemy.supportsLost === 4 ? .15 : enemy.supportsLost >= 3 ? .4 : 1 : this.groundMobility(enemy);
+      const impulseX = finite(enemy.impulseX), impulseZ = finite(enemy.impulseZ);
+      enemy.impulseX = enemy.impulseZ = 0;
       advanceMineEmergence(enemy, dt, this.enemyStats(enemy.type), mobility);
+      enemy.impulseX = impulseX; enemy.impulseZ = impulseZ;
+      this.updateCombatMotion(enemy, dt);
       if (this.state.ultraEncounter) this.constrainArenaActor(enemy, previous);
       return;
     }
+    // Scripted boss movement may reset its legacy impulse fields. Isolate the
+    // external force so every kind receives it once, after its own animation.
+    const impulseX = finite(enemy.impulseX), impulseZ = finite(enemy.impulseZ);
+    enemy.impulseX = enemy.impulseZ = 0;
     this.advanceEnemy(enemy, dt);
+    enemy.impulseX = finite(enemy.impulseX) + impulseX;
+    enemy.impulseZ = finite(enemy.impulseZ) + impulseZ;
+    this.updateCombatMotion(enemy, dt);
     if (enemy.ultraRoom != null || enemy.ultraFalling || enemy.ultraSupportOwnerId != null
       || enemy.groundActorId != null && this.state.enemies.some(owner => owner.id === enemy.groundActorId && owner.type === MECH_SPIDER_TANK_ULTRA.id)) {
       constrainUltraOccupant(this, enemy, previous);
     }
     if (enemy.type !== COPPER_MEGA_DRILL.id && enemy.megaDrillId == null) this.constrainArenaActor(enemy, previous);
+    this.syncEnemyTerrain(enemy);
+    if (passenger) this.carryGiantPassenger(enemy, passenger);
   }
 
   advanceEnemy(enemy, dt) {
@@ -986,9 +1371,10 @@ export class ArenaGame {
     const mounted = enemy.mountId != null && this.updateMountedRider(enemy);
     if (Object.hasOwn(GROUND_SUPPORT_PROFILES, enemy.type)) this.updateGroundDrop(enemy, dt);
     if (!mounted && enemy.dismountVelocity !== undefined) {
-      enemy.elevation = Math.max(0, enemy.elevation + enemy.dismountVelocity * dt - 7 * dt ** 2);
+      const floor = this.terrainHeightAt(enemy.x, enemy.z);
+      enemy.elevation = Math.max(floor, enemy.elevation + enemy.dismountVelocity * dt - 7 * dt ** 2);
       enemy.dismountVelocity -= 14 * dt;
-      if (enemy.elevation === 0) delete enemy.dismountVelocity;
+      if (enemy.elevation === floor) delete enemy.dismountVelocity;
     }
     // A robot lowered from Ultra's hand must land before chasing a target on
     // the moving boss; otherwise it can walk off the safe island in midair.
@@ -1013,30 +1399,28 @@ export class ArenaGame {
     if (enemy.type === MECH_SPIDER_TANK_ULTRA.id) { updateMechUltra(this, enemy, dt); return; }
     if (enemy.type === 'copper-repair-drone') { this.updateRepairDrone(enemy, dt); return; }
     if (enemy.type === COPPER_TRON.id) { this.updateCopperTron(enemy, dt); return; }
+    if (enemy.type === GIANT_COPPER_HOUND.id) { updateGiantHound(this, enemy, dt); return; }
     if (enemy.boss) { this.updateBoss(enemy, dt); return; }
     const player = this.state.player, stats = TYPES[enemy.type];
     const mobility = enemy.type === HOUND_TYPE ? enemy.supportsLost === 4 ? .15 : enemy.supportsLost >= 3 ? .4 : 1 : this.groundMobility(enemy);
     const speed = mounted || pinnedCrew ? 0 : stats.speed * finite(enemy.speedScale, 1) * (enemy.crippled ? 0.7 : 1) * mobility;
-    enemy.x = clamp(enemy.x + enemy.impulseX * dt, -this.arenaBounds.x + .2, this.arenaBounds.x - .2);
-    enemy.z = clamp(enemy.z + enemy.impulseZ * dt, -this.arenaBounds.z + .2, this.arenaBounds.z - .2);
-    enemy.impulseX *= Math.exp(-7 * dt);
-    enemy.impulseZ *= Math.exp(-7 * dt);
     const dx = player.x - enemy.x, dz = player.z - enemy.z;
     const distance = Math.max(0.001, length(dx, dz));
     enemy.phaseTime = Math.max(0, enemy.phaseTime - dt);
+    if (COPPER_HILLS_TYPES.includes(enemy.type)) { updateCopperHillsEnemy(this, enemy, dt, { distance, dx, dz, speed, stats }); return; }
     if (enemy.type === 'knight' && !this.canEnemyDamage(enemy, 'sword')) { this.updateShieldSupport(enemy, dt, speed); return; }
     if (enemy.type === 'spreader') { this.updateSpreader(enemy, dt, distance, dx, dz, speed); return; }
     if (enemy.type === 'copper-drill-worm' || enemy.type === 'copper-head-catapult' || enemy.type === HOUND_TYPE) {
       this.updateCopperSiege(enemy, dt, { distance, dx, dz, speed, stats }); return;
     }
-    if (enemy.type === 'blob') enemy.elevation = 0;
+    if (enemy.type === 'blob') this.setEnemyGroundOffset(enemy, 0);
     if (enemy.phase === 'windup') {
       if (enemy.phaseTime === 0) {
         enemy.phase = 'strike'; enemy.phaseTime = 0.18;
         if (enemy.type === 'brain') {
           this.fireProjectiles(enemy, 1, { speed: 10, homing: false, damage: stats.damage });
         } else if (this.canEnemyDamage(enemy, 'sword') && distance <= stats.range + 0.6
-          && (!this.state.ultraEncounter || Math.abs(finite(enemy.elevation) - finite(player.elevation)) < 2.4)
+          && (!(this.state.ultraEncounter || this.state.arenaId === 'copper-hills') || Math.abs(finite(enemy.elevation) - finite(player.elevation)) < 2.4)
           && Math.abs(wrapAngle(Math.atan2(dx, dz) - enemy.angle)) < 1.55) {
           this.hurtPlayer(stats.damage * finite(enemy.damageScale, 1), enemy);
         }
@@ -1060,7 +1444,7 @@ export class ArenaGame {
       enemy.z += dz / distance * speed * dt;
       if (enemy.type === 'blob') {
         enemy.moveTime += dt;
-        enemy.elevation = Math.max(0, Math.sin(enemy.moveTime * 6.2)) * 0.14;
+        this.setEnemyGroundOffset(enemy, Math.max(0, Math.sin(enemy.moveTime * 6.2)) * .14);
       }
     } else {
       enemy.phase = 'windup'; enemy.phaseTime = stats.windup;
@@ -1072,10 +1456,11 @@ export class ArenaGame {
 
   /** Lost paw supports settle the body under gravity; airborne pounces fall independently. */
   updateHoundGravity(enemy, dt) {
-    if (enemy.elevation > 0 || enemy.pounceVelocity > 0) {
-      enemy.elevation = Math.max(0, enemy.elevation + enemy.pounceVelocity * dt - 7 * dt ** 2);
+    const floor = this.terrainHeightAt(enemy.x, enemy.z);
+    if (enemy.elevation > floor || enemy.pounceVelocity > 0) {
+      enemy.elevation = Math.max(floor, enemy.elevation + enemy.pounceVelocity * dt - 7 * dt ** 2);
       enemy.pounceVelocity -= 14 * dt;
-      if (enemy.elevation === 0) enemy.pounceVelocity = 0;
+      if (enemy.elevation === floor) enemy.pounceVelocity = 0;
     }
     this.updateGroundDrop(enemy, dt);
   }
@@ -1107,7 +1492,7 @@ export class ArenaGame {
         enemy.z = clamp(enemy.z + dz / distance * .7 * dt, -this.arenaBounds.z + 8, this.arenaBounds.z - 8);
       }
     }
-    enemy.elevation = .025 + Math.sin(enemy.bossClock * .7) * .025;
+    this.setEnemyGroundOffset(enemy, .025 + Math.sin(enemy.bossClock * .7) * .025);
     if (!this.isPractice()) {
       this.spawnFortressCrew(enemy);
       enemy.droneCooldown = Math.max(0, enemy.droneCooldown - dt);
@@ -1167,7 +1552,8 @@ export class ArenaGame {
     targets.sort((a, b) => (a.hp / (a.repairMaxHp ?? a.maxHp)) - (b.hp / (b.repairMaxHp ?? b.maxHp))
       || length(a.x - drone.x, a.z - drone.z) - length(b.x - drone.x, b.z - drone.z));
     const target = targets[0] ?? this.state.enemies.find(actor => actor.id === drone.ownerId && actor.hp > 0);
-    drone.repairTargetId = targets[0]?.id ?? null; drone.elevation = 2 + Math.sin(drone.bossClock * 2) * .15;
+    drone.repairTargetId = targets[0]?.id ?? null;
+    this.setEnemyGroundOffset(drone, 2 + Math.sin(drone.bossClock * 2) * .15);
     if (!target) return;
     const dx = target.x - drone.x, dz = target.z - drone.z, distance = Math.max(.01, length(dx, dz));
     drone.angle = Math.atan2(dx, dz); drone.phase = 'chase';
@@ -1198,7 +1584,7 @@ export class ArenaGame {
       if (enemy.phaseTime === 0) {
         enemy.phase = 'strike'; enemy.phaseTime = hound ? .45 : worm ? .55 : .25; enemy.strikeHit = false;
         if (hound) {
-          enemy.pouncing = enemy.supportsLost < 3 && enemy.elevation === 0;
+          enemy.pouncing = enemy.supportsLost < 3 && enemy.elevation <= this.terrainHeightAt(enemy.x, enemy.z) + .001;
           if (enemy.pouncing) enemy.pounceVelocity = 3.15;
           else enemy.phaseTime = .2;
         }
@@ -1266,10 +1652,10 @@ export class ArenaGame {
       enemy.jumpProgress = jump.age / jump.duration;
       enemy.x = jump.startX + (jump.targetX - jump.startX) * enemy.jumpProgress;
       enemy.z = jump.startZ + (jump.targetZ - jump.startZ) * enemy.jumpProgress;
-      enemy.elevation = Math.max(0, jump.velocityY * jump.age - 8 * jump.age ** 2);
+      this.setEnemyGroundOffset(enemy, Math.max(0, jump.velocityY * jump.age - 8 * jump.age ** 2));
       enemy.animationPhase = 'jump';
       if (enemy.jumpProgress === 1) {
-        enemy.jumping = false; enemy.jump = null; enemy.elevation = 0;
+        enemy.jumping = false; enemy.jump = null; this.setEnemyGroundOffset(enemy, 0);
         enemy.phase = 'recover'; enemy.phaseTime = .9; enemy.jumpCooldown = 1.5;
         this.emit('land', enemy, { id: enemy.id, enemyType: enemy.type });
       }
@@ -1277,9 +1663,6 @@ export class ArenaGame {
       return;
     }
     const startX = enemy.x, startZ = enemy.z;
-    enemy.x = clamp(enemy.x + enemy.impulseX * dt, -this.arenaBounds.x + 2, this.arenaBounds.x - 2);
-    enemy.z = clamp(enemy.z + enemy.impulseZ * dt, -this.arenaBounds.z + 2, this.arenaBounds.z - 2);
-    enemy.impulseX *= Math.exp(-7 * dt); enemy.impulseZ *= Math.exp(-7 * dt);
     const dx = player.x - enemy.x, dz = player.z - enemy.z, distance = Math.max(.001, length(dx, dz));
     enemy.angle = Math.atan2(dx, dz);
     enemy.retreating = distance < 7 && enemy.gunAvailable && enemy.supportsLost < 3;
@@ -1428,7 +1811,7 @@ export class ArenaGame {
       const angle = owner.angle + (index - (count - 1) / 2) * 0.45;
       const blob = this.createEnemy('blob', owner.x, owner.z);
       blob.ownerId = owner.id;
-      blob.elevation = 1.8;
+      this.setEnemyGroundOffset(blob, 1.8);
       blob.launch = { x: blob.x, z: blob.z, y: 1.8, age: 0, duration: 1.1,
         targetX: clamp(blob.x + Math.sin(angle) * 4.5, -this.arenaBounds.x + 1, this.arenaBounds.x - 1),
         targetZ: clamp(blob.z + Math.cos(angle) * 4.5, -this.arenaBounds.z + 1, this.arenaBounds.z - 1) };
@@ -1443,17 +1826,14 @@ export class ArenaGame {
     const fraction = launch.age / launch.duration;
     enemy.x = launch.x + (launch.targetX - launch.x) * fraction;
     enemy.z = launch.z + (launch.targetZ - launch.z) * fraction;
-    enemy.elevation = Math.max(0, launch.y * (1 - fraction) + Math.sin(Math.PI * fraction) * 1.8);
-    if (fraction === 1) { enemy.elevation = 0; delete enemy.launch; }
+    this.setEnemyGroundOffset(enemy, Math.max(0, launch.y * (1 - fraction) + Math.sin(Math.PI * fraction) * 1.8));
+    if (fraction === 1) { this.setEnemyGroundOffset(enemy, 0); delete enemy.launch; }
   }
 
   updateBoss(enemy, dt) {
     const player = this.state.player, stats = this.enemyStats(enemy.type);
     enemy.bossClock += dt;
     if (enemy.type === 'trilom-leader') enemy.shielded = enemy.bossClock % 8 < 3;
-    enemy.x = clamp(enemy.x + enemy.impulseX * dt, -this.arenaBounds.x + 1.5, this.arenaBounds.x - 1.5);
-    enemy.z = clamp(enemy.z + enemy.impulseZ * dt, -this.arenaBounds.z + 1.5, this.arenaBounds.z - 1.5);
-    enemy.impulseX *= Math.exp(-7 * dt); enemy.impulseZ *= Math.exp(-7 * dt);
     if (!this.canEnemyDamage(enemy)) { enemy.phase = 'recover'; enemy.attackName = ''; enemy.phaseTime = .8; return; }
     enemy.phaseTime = Math.max(0, enemy.phaseTime - dt);
     const dx = player.x - enemy.x, dz = player.z - enemy.z;
@@ -1588,7 +1968,7 @@ export class ArenaGame {
       if (hazard.warningOnly) continue;
       if (hazard.type === 'shockwave') hazard.radius = Math.min(hazard.maxRadius, hazard.radius + hazard.speed * dt);
       const distance = length(player.x - hazard.x, player.z - hazard.z);
-      const airborne = player.elevation > .65 && ['infection', 'frost', 'shockwave'].includes(hazard.type);
+      const airborne = player.elevation - this.terrainHeightAt(player.x, player.z) > .65 && ['infection', 'frost', 'shockwave'].includes(hazard.type);
       const inside = !airborne && (hazard.type === 'infection'
         ? Math.abs(player.x - hazard.x) < hazard.halfSize && Math.abs(player.z - hazard.z) < hazard.halfSize
         : hazard.type === 'shockwave' ? Math.abs(distance - hazard.radius) < 0.8 : distance < hazard.radius);
@@ -1608,9 +1988,59 @@ export class ArenaGame {
     this.state.hazards = this.state.hazards.filter((hazard) => hazard.life > 0);
   }
 
+  terrainHeightAt(x, z) {
+    return this.state.arenaId === 'copper-hills' ? copperHillsHeightAt(x, z) : 0;
+  }
+
+  /** A long rigid machine clears every articulated room, rather than only its centre. */
+  megaDrillTerrainHeight(enemy) {
+    const cached = enemy.terrainFootprint;
+    if (cached && cached.x === enemy.x && cached.z === enemy.z && cached.angle === enemy.angle && cached.distance === enemy.wormDistance) return cached.height;
+    const halfWidth = MEGA_DRILL_LAYOUT.width / 2, poses = getMegaDrillSegmentPoses(enemy.wormDistance);
+    let height = 0;
+    for (const pose of poses) {
+      const rear = -3 - (pose.index > 0 ? MEGA_DRILL_JOINT_LAP : 0);
+      const front = 3 + (pose.index < 3 ? MEGA_DRILL_JOINT_LAP : 0);
+      height = Math.max(height, hillsHeightUnderPolygon([[-halfWidth, rear], [halfWidth, rear], [halfWidth, front], [-halfWidth, front]]
+        .map(([x, z]) => megaDrillRoomPoint(enemy, pose, x, z))));
+    }
+    const drillPose = poses[3], frontOffset = MEGA_DRILL_LAYOUT.hullFrontZ - drillPose.z;
+    height = Math.max(height, hillsHeightUnderPolygon([[-3.7, frontOffset], [3.7, frontOffset], [.75, frontOffset + MEGA_DRILL_LAYOUT.drillLength], [-.75, frontOffset + MEGA_DRILL_LAYOUT.drillLength]]
+      .map(([x, z]) => megaDrillRoomPoint(enemy, drillPose, x, z))));
+    enemy.terrainFootprint = { x: enemy.x, z: enemy.z, angle: enemy.angle, distance: enemy.wormDistance, height };
+    return height;
+  }
+
+  /** Preserve hops, hovering and leaps above the sampled local ground. */
+  setEnemyGroundOffset(enemy, offset) {
+    const floor = this.terrainHeightAt(enemy.x, enemy.z);
+    enemy.elevation = floor + offset;
+    if (this.state.arenaId === 'copper-hills') enemy.groundHeight = enemy.terrainGroundHeight = floor;
+  }
+
+  /** Vehicle floors can overwrite groundHeight; keep the terrain reference separate. */
+  rememberEnemyTerrain(enemy) {
+    if (this.state.arenaId === 'copper-hills') enemy.terrainGroundHeight = this.terrainHeightAt(enemy.x, enemy.z);
+  }
+
+  syncEnemyTerrain(enemy) {
+    if (this.state.arenaId !== 'copper-hills' || enemy.playerControlled) return;
+    if (enemy.mounted || enemy.pinnedCrew || enemy.megaDrillId != null || enemy.mineWalkerId != null) {
+      this.rememberEnemyTerrain(enemy); return;
+    }
+    const floor = enemy.type === COPPER_MEGA_DRILL.id ? this.megaDrillTerrainHeight(enemy) : this.terrainHeightAt(enemy.x, enemy.z);
+    const offset = Math.max(0, finite(enemy.elevation) - finite(enemy.terrainGroundHeight, finite(enemy.groundHeight)));
+    enemy.elevation = floor + offset; enemy.groundHeight = enemy.terrainGroundHeight = floor;
+  }
+
   playerFloor(x, z) {
-    let floor = { height: 0, id: null };
+    let floor = { height: this.terrainHeightAt(x, z), id: null };
     for (const fortress of this.state.enemies) {
+      if (fortress.type === GIANT_COPPER_HOUND.id && fortress.hp > 0) {
+        const height = giantHoundFloor(fortress, this.state.player, x, z, (px, pz) => this.terrainHeightAt(px, pz), this.previousPlayerPosition);
+        if (height > floor.height) floor = { height, id: fortress.id };
+        continue;
+      }
       if (fortress.type === MECH_SPIDER_TANK_ULTRA.id && fortress.hp > 0) {
         const height = ultraFloor(fortress, this.state.player, x, z);
         if (height > floor.height) floor = { height, id: fortress.id };
@@ -1649,7 +2079,8 @@ export class ArenaGame {
       detachMineWalkerClimb(player);
     }
     const floor = this.playerFloor(player.x, player.z);
-    if ((wasGrounded && player.jumpVelocity <= 0 && floor.height >= previousHeight - .35)
+    const continuousTerrain = this.state.arenaId === 'copper-hills' && player.groundActorId == null && floor.id == null;
+    if ((wasGrounded && player.jumpVelocity <= 0 && (continuousTerrain || floor.height >= previousHeight - .35))
       || (player.jumpVelocity <= 0 && player.elevation <= floor.height)) {
       player.elevation = floor.height; player.jumpVelocity = 0;
     }
@@ -1697,15 +2128,19 @@ export class ArenaGame {
   /** Bodies block walking; an active dash can pass through before contact resolves. */
   separatePlayer() {
     const player = this.state.player;
+    const desired = { x: player.x, z: player.z };
     if (this.state.ultraEncounter) separateUltraCover(player, this.previousPlayerPosition ?? player);
+    for (const enemy of this.state.enemies) if (enemy.type === GIANT_COPPER_HOUND.id && enemy.hp > 0) {
+      separateGiantHoundPlayer(enemy, player, this.previousPlayerPosition ?? player, (x, z) => this.terrainHeightAt(x, z));
+    }
     for (const enemy of this.state.enemies) if (enemy.type === MECH_SPIDER_TANK_ULTRA.id && enemy.hp > 0) separateUltraPlayer(enemy, player, this.previousPlayerPosition ?? player);
     for (const enemy of this.state.enemies) if (enemy.type === COPPER_MEGA_DRILL.id && enemy.hp > 0) separateMegaDrillPlayer(enemy, player, this.previousPlayerPosition);
     for (const enemy of this.state.enemies) if (enemy.type === COPPER_MINE_WALKER.id && enemy.hp > 0) separateMineWalkerPlayer(enemy, player, this.previousPlayerPosition ?? player);
     for (const enemy of this.state.enemies) if (enemy !== player && enemy.type === COPPER_FORTRESS.id && enemy.hp > 0) this.separateFortressPlayer(enemy);
-    if (player.dashTime > 0) { this.constrainArenaActor(player, this.previousPlayerPosition ?? player); return; }
+    if (player.dashTime > 0) { this.constrainArenaActor(player, this.previousPlayerPosition ?? player); this.stopBlockedCombatMotion(player, desired); return; }
     for (let pass = 0; pass < 3; pass += 1) {
       for (const enemy of this.state.enemies) {
-        if (enemy === player || enemy.hp <= 0 || [COPPER_FORTRESS.id, COPPER_MEGA_DRILL.id, COPPER_MINE_WALKER.id, MECH_SPIDER_TANK_ULTRA.id].includes(enemy.type) || enemy.pinnedCrew || enemy.launch || enemy.jumping || enemy.mounted
+        if (enemy === player || enemy.hp <= 0 || [GIANT_COPPER_HOUND.id, COPPER_FORTRESS.id, COPPER_MEGA_DRILL.id, COPPER_MINE_WALKER.id, MECH_SPIDER_TANK_ULTRA.id].includes(enemy.type) || enemy.pinnedCrew || enemy.launch || enemy.jumping || enemy.mounted
           || (enemy.dismountVelocity !== undefined && enemy.elevation > .65)) continue;
         if (enemy.type === COPPER_TRON.id && enemy.bodyDrop < 2.4) {
           const legAngle = finite(enemy.legAngle, enemy.angle);
@@ -1724,6 +2159,14 @@ export class ArenaGame {
     player.x = clamp(player.x, -this.arenaBounds.x, this.arenaBounds.x);
     player.z = clamp(player.z, -this.arenaBounds.z, this.arenaBounds.z);
     this.constrainArenaActor(player, this.previousPlayerPosition ?? player);
+    this.stopBlockedCombatMotion(player, desired);
+  }
+
+  stopBlockedCombatMotion(actor, desired) {
+    for (const axis of ['x', 'z']) {
+      const field = axis === 'x' ? 'impulseX' : 'impulseZ';
+      if (Math.abs(actor[axis] - desired[axis]) > 1e-7 && (desired[axis] - actor[axis]) * finite(actor[field]) > 0) actor[field] = 0;
+    }
   }
 
   separatePlayerCircle(player, centerX, centerZ, radius) {
@@ -1756,18 +2199,21 @@ export class ArenaGame {
         if (overlap <= 0) continue;
         const nx = distance > 0.001 ? dx / distance : 1;
         const nz = distance > 0.001 ? dz / distance : 0;
-        const shift = overlap * 0.25;
-        a.x = clamp(a.x - nx * shift, -this.arenaBounds.x + .2, this.arenaBounds.x - .2); a.z = clamp(a.z - nz * shift, -this.arenaBounds.z + .2, this.arenaBounds.z - .2);
-        b.x = clamp(b.x + nx * shift, -this.arenaBounds.x + .2, this.arenaBounds.x - .2); b.z = clamp(b.z + nz * shift, -this.arenaBounds.z + .2, this.arenaBounds.z - .2);
+        resolveCombatContact(a, b, { x: nx, z: nz });
+        const shift = overlap * .5, share = separationShares(a, b);
+        a.x = clamp(a.x - nx * shift * share.a, -this.arenaBounds.x + .2, this.arenaBounds.x - .2); a.z = clamp(a.z - nz * shift * share.a, -this.arenaBounds.z + .2, this.arenaBounds.z - .2);
+        b.x = clamp(b.x + nx * shift * share.b, -this.arenaBounds.x + .2, this.arenaBounds.x - .2); b.z = clamp(b.z + nz * shift * share.b, -this.arenaBounds.z + .2, this.arenaBounds.z - .2);
       }
     }
     if (this.state.arenaId === 'drill-mine') for (const enemy of enemies) if (enemy.type !== COPPER_MEGA_DRILL.id && enemy.megaDrillId == null) this.constrainArenaActor(enemy, enemy);
+    if (this.state.arenaId === 'copper-hills') for (const enemy of enemies) this.syncEnemyTerrain(enemy);
   }
 
   updateProjectiles(dt) {
     const player = this.state.player;
     const playerHeight = 1.3 + finite(player.elevation);
     const ultraHulls = this.state.ultraEncounter ? this.state.enemies.filter(actor => actor.type === MECH_SPIDER_TANK_ULTRA.id && actor.hp > 0) : [];
+    const houndHulls = this.state.enemies.filter(actor => actor.type === GIANT_COPPER_HOUND.id && actor.hp > 0);
     for (const bolt of this.state.projectiles) {
       if (bolt.kind === ULTRA_ROOF_MISSILE_KIND) {
         advanceUltraRoofMissile(this, bolt, dt, (impact, rocket) => {
@@ -1807,6 +2253,9 @@ export class ArenaGame {
       if (this.state.ultraEncounter && ultraCoverBlocks(previous, { x: bolt.x, y: finite(bolt.y, 1.3), z: bolt.z })) {
         bolt.life = 0; continue;
       }
+      if (houndHulls.some(hull => giantHoundHullBlocks(hull, previous, { x: bolt.x, y: finite(bolt.y, 1.3), z: bolt.z }))) {
+        bolt.life = 0; continue;
+      }
       if (ultraHulls.length) {
         const owner = this.state.enemies.find(actor => actor.id === bolt.ownerId) ?? { team: bolt.team };
         if (ultraHulls.some(hull => this.areAllies(owner, hull)
@@ -1827,12 +2276,25 @@ export class ArenaGame {
     if (this.state.ultraEncounter && !this.state.ultraEncounter.complete) return;
     if (this.state.gameMode === 'survival') return;
     if (this.state.mode !== 'playing' || this.state.enemies.length > 0) return;
+    if (this.state.story?.levelIndex === 5) {
+      // Recover a missing champion instead of allowing an empty arena to bypass captivity.
+      const missing = STORY_COLOSSEUM_BOSSES.find(type => !this.state.story.defeatedBosses.includes(type));
+      if (missing) {
+        const boss = this.createEnemy(missing, missing === COPPER_MEGA_DRILL.id ? -18 : 0, missing === COPPER_MEGA_DRILL.id ? 0 : 14);
+        this.state.enemies.push(boss);
+        if (missing === COPPER_FORTRESS.id) this.spawnFortressCrew(boss);
+        if (missing === COPPER_MEGA_DRILL.id) this.spawnMegaDrillCrew(boss);
+        return;
+      }
+    }
     this.state.projectiles = [];
     this.state.hazards = [];
     this.state.score = Math.min(MAX_SCORE, this.state.score + this.state.wave * 250);
     const player = this.state.player;
     player.hp = Math.min(player.maxHp, player.hp + 20);
     player.stamina = player.maxStamina;
+    if (this.state.story?.levelIndex === 5) { this.playStoryScene('escape'); return; }
+    if (this.state.story?.levelIndex === STORY_LEVELS.length - 1) { this.playStoryScene('ending'); return; }
     this.state.mode = 'upgrade';
     this.state.upgrades = this.upgradeChoices();
     this.emit('waveclear', player);
@@ -1861,17 +2323,18 @@ export class ArenaGame {
     if (this.state.arenaId === 'drill-mine') return this.spawnMineSurvivalEnemies(count);
     const survival = this.state.survival;
     const colosseum = this.state.arenaId === 'colosseum';
-    const pool = colosseum ? [...COLOSSEUM_MIX, ...(survival.level >= 11 ? COLOSSEUM_LATE_TYPES : []), ...(survival.level >= 15 ? [HOUND_TYPE] : [])] : ['blob', 'ling', 'ling', 'brain', ...(survival.level >= 2 ? ['gardener', 'trider'] : []),
+    const hills = this.state.arenaId === 'copper-hills';
+    const pool = hills ? COPPER_HILLS_MIX : colosseum ? [...COLOSSEUM_MIX, ...(survival.level >= 11 ? COLOSSEUM_LATE_TYPES : []), ...(survival.level >= 15 ? [HOUND_TYPE] : [])] : ['blob', 'ling', 'ling', 'brain', ...(survival.level >= 2 ? ['gardener', 'trider'] : []),
       ...(survival.level >= 3 ? ['spreader'] : [])];
     // Keep one actor slot free for the first scheduled boss.
     const fortressPending = colosseum && survival.level % 10 === 0 && survival.lastFortressLevel !== survival.level;
     const megaPending = colosseum && survival.level >= 30 && !survival.megaDrillsSpawned;
-    const reserved = Number(survival.bossesSpawned === 0) + Number(colosseum && survival.tronsSpawned === 0)
+    const reserved = Number(!hills && survival.bossesSpawned === 0) + Number(colosseum && survival.tronsSpawned === 0)
       + (fortressPending ? 5 : 0) + Number(megaPending);
     const available = Math.max(0, Math.min(this.actorLimit - reserved - this.state.enemies.length, this.availableActorSlots()));
     for (let index = 0; index < Math.min(count, available) && this.state.enemies.length < this.actorLimit - reserved; index++) {
       const roll = clamp(finite(this.random(), .5), 0, .999999);
-      const type = colosseum ? pool[this.survivalRegularCount() % pool.length]
+      const type = colosseum || hills ? pool[this.survivalRegularCount() % pool.length]
         : pool[(survival.totalSpawned + Math.floor(roll * pool.length)) % pool.length];
       const point = this.survivalSpawnPoint();
       const enemy = this.createEnemy(type, point.x, point.z);
@@ -1909,7 +2372,7 @@ export class ArenaGame {
     const s = this.state.survival;
     return s.totalSpawned - s.bossesSpawned - finite(s.tronsSpawned) - finite(s.fortressesSpawned) - finite(s.megaDrillsSpawned)
       - finite(s.fortressCrewSpawned) - finite(s.repairDronesSpawned) - finite(s.megaCrewSpawned) - finite(s.spiderDronesSpawned)
-      - finite(s.mineWalkersSpawned) - finite(s.mineWalkerCrewSpawned);
+      - finite(s.mineWalkersSpawned) - finite(s.mineWalkerCrewSpawned) - finite(s.houndsSummoned);
   }
 
   /** Future bosses and their real crews cannot lose their slots to miner batches or drones. */
@@ -1956,7 +2419,18 @@ export class ArenaGame {
         this.emit('survivalmegadrill', mega, { enemyType: mega.type, name: mega.name });
       }
     }
-    const mine = state.arenaId === 'drill-mine';
+    const mine = state.arenaId === 'drill-mine', hills = state.arenaId === 'copper-hills';
+    if (hills) {
+      const due = survival.lastHoundLevel + 5;
+      const living = state.enemies.some(enemy => enemy.type === GIANT_COPPER_HOUND.id && enemy.hp > 0);
+      if (level >= due && !living && state.enemies.length < this.actorLimit) {
+        const point = this.survivalSpawnPoint(), hound = this.createEnemy(GIANT_COPPER_HOUND.id, point.x, point.z);
+        state.enemies.push(hound); survival.lastHoundLevel = Math.floor(level / 5) * 5;
+        survival.bossesSpawned++; survival.totalSpawned++;
+        this.emit('survivalboss', hound, { enemyType: hound.type, name: hound.name });
+      }
+      survival.nextBossIn = Math.max(0, (survival.lastHoundLevel + 4) * 30 - state.elapsed);
+    }
     if (mine) {
       const eligible = level % 10 === 0 && survival.lastMegaDrillLevel !== level;
       if (eligible && state.enemies.length < this.actorLimit) {
@@ -1985,8 +2459,8 @@ export class ArenaGame {
       survival.nextBossIn = Math.min(survival.nextMegaDrillIn, survival.nextSpiderDroneIn, survival.nextMineWalkerIn);
     }
     const bosses = availableBossCatalog(state);
-    if (!mine) survival.nextBossIn = bosses.length ? Math.max(0, (survival.bossesSpawned + 1) * 60 - state.elapsed) : null;
-    if (!mine && survival.nextBossIn !== null && survival.nextBossIn < 1e-8 && state.enemies.length < this.actorLimit) {
+    if (!mine && !hills) survival.nextBossIn = bosses.length ? Math.max(0, (survival.bossesSpawned + 1) * 60 - state.elapsed) : null;
+    if (!mine && !hills && survival.nextBossIn !== null && survival.nextBossIn < 1e-8 && state.enemies.length < this.actorLimit) {
       const boss = state.arenaId === 'colosseum' ? BOSS_CATALOG[0] : bosses[survival.bossesSpawned % bosses.length];
       const point = this.survivalSpawnPoint();
       state.enemies.push(this.createEnemy(boss.id, point.x, point.z));
@@ -2043,6 +2517,11 @@ export class ArenaGame {
       this.state.upgrades = []; this.state.mode = 'playing';
       return true;
     }
+    if (this.state.gameMode === 'story') {
+      this.resetStoryPlayer();
+      this.state.mode = 'playing'; this.spawnWave();
+      return true;
+    }
     player.stamina = player.maxStamina;
     player.x = 0; player.z = 0;
     player.elevation = 0; player.groundHeight = 0; player.groundActorId = null; player.jumpVelocity = 0;
@@ -2089,7 +2568,10 @@ export class ArenaGame {
   }
 
   pause() {
-    if (this.state.mode === 'playing') this.state.mode = 'paused';
-    else if (this.state.mode === 'paused') this.state.mode = 'playing';
+    if (this.state.mode === 'playing' || this.state.mode === 'cinematic') {
+      this.pausedMode = this.state.mode; this.state.mode = 'paused';
+    } else if (this.state.mode === 'paused') {
+      this.state.mode = this.pausedMode ?? 'playing'; this.pausedMode = null;
+    }
   }
 }

@@ -1,5 +1,6 @@
+import { PHYSICS_GRAVITY } from './debris-physics.js';
+
 const JUMP_SPEED = 7.5;
-const GRAVITY = 18;
 const MAX_STEP = .05;
 
 function normalize(player) {
@@ -25,8 +26,8 @@ export function updatePlayerJump(player, dt) {
     player.jumpVelocity = 0;
     return;
   }
-  player.elevation += player.jumpVelocity * step - .5 * GRAVITY * step * step;
-  player.jumpVelocity -= GRAVITY * step;
+  player.elevation += player.jumpVelocity * step - .5 * PHYSICS_GRAVITY * step * step;
+  player.jumpVelocity -= PHYSICS_GRAVITY * step;
   if (player.elevation <= 0) {
     player.elevation = 0;
     player.jumpVelocity = 0;

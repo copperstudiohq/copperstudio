@@ -1,4 +1,4 @@
-import { CREATURE_CATALOG, COLOSSEUM_CATALOG, DRILL_MINE_CATALOG } from './simulation.js';
+import { CREATURE_CATALOG, COLOSSEUM_CATALOG, DRILL_MINE_CATALOG, COPPER_HILLS_CATALOG } from './simulation.js';
 import { WarGame } from './war.js';
 import { OctoDialogue } from './octo-dialogue.js';
 import { setupOctoVoice } from './octo-voice.js';
@@ -24,7 +24,10 @@ class ArenaAudio {
   play(type) {
     if (!this.enabled || !this.context || this.context.state !== 'running') return;
     const notes = { slash: [480, 120, 0.12, 'sawtooth'], block: [760, 210, .09, 'square'], hit: [170, 70, 0.07, 'square'], kill: [330, 80, 0.2, 'triangle'], hurt: [100, 45, 0.2, 'sawtooth'], dash: [160, 700, 0.14, 'sine'], kick: [90, 35, 0.2, 'triangle'], waveclear: [440, 880, 0.5, 'sine'], victory: [440, 1760, 0.9, 'triangle'], start: [220, 440, 0.35, 'sine'],
-      ultrarooflaunch: [130, 680, .32, 'sawtooth'], ultraroofimpact: [82, 28, .4, 'triangle'], ultraslam: [65, 22, .5, 'triangle'] };
+      ultrarooflaunch: [130, 680, .32, 'sawtooth'], ultraroofimpact: [82, 28, .4, 'triangle'], ultraslam: [65, 22, .5, 'triangle'], hillsrally: [1100, 1500, .3, 'sine'],
+      hillsheal: [660, 1320, .45, 'sine'], trainwarning: [220, 330, 1.1, 'sawtooth'],
+      trainpass: [100, 65, .65, 'triangle'], trainhit: [130, 45, .15, 'square'], trainimpact: [82, 25, .45, 'sawtooth'],
+      houndsummon: [140, 260, .6, 'sawtooth'] };
     const note = notes[type];
     if (!note) return;
     const [from, to, duration, shape] = note;
@@ -51,6 +54,7 @@ function boot() {
   const ladderPractice = new URLSearchParams(location.search).get('practice') === 'mine-walker-ladder';
   const ultraEntrance = new URLSearchParams(location.search).get('encounter') === 'ultra';
   const ultraPractice = ultraEntrance || new URLSearchParams(location.search).get('practice') === 'ultra';
+  const storyRequested = new URLSearchParams(location.search).get('mode') === 'story';
   let savedView;
   try { savedView = localStorage.getItem('rain-arena-camera'); } catch { /* Camera preferences are optional. */ }
   const initialView = ['first-person', 'third-person'].includes(requestedView) ? requestedView
@@ -127,7 +131,7 @@ function boot() {
   }
   function updateRecords() {
     const next = { bestWave: Math.max(records.bestWave, game.state.wave), bestScore: Math.max(records.bestScore, game.state.score) };
-    if (!game.state.practice && !isWar() && game.state.gameMode !== 'survival' && (next.bestWave !== records.bestWave || next.bestScore !== records.bestScore)) {
+    if (!game.state.practice && !isWar() && !['survival', 'story'].includes(game.state.gameMode) && (next.bestWave !== records.bestWave || next.bestScore !== records.bestScore)) {
       Object.assign(records, next);
       try { localStorage.setItem('tri-arena-records-v2', JSON.stringify(records)); }
       catch (error) { console.info('[rain-arena-of-copper] could not save local records:', error.message); }
@@ -150,6 +154,7 @@ function boot() {
     clearInput(); ui.render(game.state);
   }
   function captureMouse() {
+    if (game.state.mode !== 'playing') return;
     if (isWar() && !controlsWarPlayer()) return;
     if (coarsePointer || document.pointerLockElement === canvas) return;
     const fallback = (error) => {
@@ -184,11 +189,22 @@ function boot() {
     clearInput();
     pendingCuts = [];
     ui.render(game.state);
-    ui.toast(game.state.gameMode === 'survival' ? 'UPGRADE INSTALLED — SURVIVAL CONTINUES'
+    ui.toast(game.state.gameMode === 'story' ? `${game.state.story.levelName.toUpperCase()} — UPGRADE INSTALLED`
+      : game.state.gameMode === 'survival' ? 'UPGRADE INSTALLED — SURVIVAL CONTINUES'
       : game.state.wavePlan.boss ? `${game.state.wavePlan.boss.name.toUpperCase()} — BOSS INBOUND`
-      : `WAVE ${String(game.state.wave).padStart(3, '0')} — ${game.state.arenaId === 'drill-mine' ? 'MINE TUNNELS ACTIVE' : game.state.arenaId === 'colosseum' ? 'ROBOTS INBOUND' : 'THE TRI RETURN'}`);
+      : `WAVE ${String(game.state.wave).padStart(3, '0')} — ${game.state.arenaId === 'drill-mine' ? 'MINE TUNNELS ACTIVE' : game.state.arenaId === 'copper-hills' ? 'THE RAILWAY CREW RETURNS' : game.state.arenaId === 'colosseum' ? 'ROBOTS INBOUND' : 'THE TRI RETURN'}`);
     canvas.focus({ preventScroll: true });
     captureMouse();
+  }
+  function storyAction(method) {
+    clearInput(); pendingCuts = [];
+    if (!game[method]()) return;
+    scene.setArena(game.state.arenaId);
+    ui.render(game.state);
+    if (game.state.mode === 'playing') {
+      scene.look.angle = game.state.player.angle; scene.look.pitch = -.08;
+      canvas.focus({ preventScroll: true }); captureMouse();
+    } else releaseMouse();
   }
   function updateWarViewport() {
     const panel = document.querySelector('#war-setup');
@@ -302,7 +318,7 @@ function boot() {
       if (ui.octoChatOpen) closeOctoConversation(false);
       clearInput();
       pendingCuts = [];
-      scene.setArena(arenaId);
+      scene.setArena(gameMode === 'story' ? 'colosseum' : arenaId);
       setWarView(gameMode === 'war');
       if (gameMode === 'war') {
         octoVoice.unlock();
@@ -314,7 +330,7 @@ function boot() {
         ui.toast('PLACE BLUE ON THE LEFT AND RED ON THE RIGHT — THEN FIGHT');
         return;
       }
-      const creature = [...CREATURE_CATALOG, ...COLOSSEUM_CATALOG, ...DRILL_MINE_CATALOG].find(entry => entry.id === practiceType);
+      const creature = [...CREATURE_CATALOG, ...COLOSSEUM_CATALOG, ...DRILL_MINE_CATALOG, ...COPPER_HILLS_CATALOG].find(entry => entry.id === practiceType);
       if (gameMode === 'practice') {
         if (creature) game.startCreaturePractice(practiceType, { arenaId, colosseumMode });
         else game.startBossPractice(practiceType, { arenaId, colosseumMode });
@@ -325,9 +341,9 @@ function boot() {
         const target = game.state.enemies.find(enemy => creature ? enemy.type === practiceType : enemy.boss);
         scene.look.angle = Math.atan2(target.x, target.z);
         const aimHeight = { blob: .55, ling: 1.06, brain: 1.98, gardener: 3.25, trider: 3.4, spreader: 1.35,
-          'copper-robot': 1.6, knight: 1.6, 'copper-drill-worm': .95, 'copper-head-catapult': 1.6, 'copper-drill-hound': 1.15,
-          'copper-repair-drone': 2.25, 'copper-spider-drone': 3.5, 'copper-mine-walker': 8, 'copper-fortress': 3.1, 'copper-mega-drill': 4.15 }[practiceType] ?? 1.6;
-        scene.look.pitch = creature || ['copper-fortress', 'copper-mega-drill', 'copper-spider-drone', 'copper-mine-walker'].includes(practiceType) ? Math.atan2(aimHeight - 1.88, Math.max(1, Math.hypot(target.x, target.z))) : .05;
+          'copper-robot': 1.6, knight: 1.6, 'copper-hill-bot': 1.5, 'copper-conductor': 1.9, 'copper-drill-worm': .95, 'copper-head-catapult': 1.6, 'copper-drill-hound': 1.15,
+          'copper-repair-drone': 2.25, 'copper-spider-drone': 3.5, 'copper-mine-walker': 8, 'copper-fortress': 3.1, 'copper-mega-drill': 4.15, 'giant-copper-hound': 3.4 }[practiceType] ?? 1.6;
+        scene.look.pitch = creature || ['copper-fortress', 'copper-mega-drill', 'copper-spider-drone', 'copper-mine-walker', 'giant-copper-hound'].includes(practiceType) ? Math.atan2(aimHeight - 1.88, Math.max(1, Math.hypot(target.x, target.z))) : .05;
         game.state.player.angle = scene.look.angle;
         if (practiceType === 'mech-spider-tank-ultra') scene.look.pitch = .65;
         if (ladderPractice && practiceType === 'copper-mine-walker') {
@@ -340,13 +356,14 @@ function boot() {
         beginUltraEncounter(game); game.state.ultraEncounter.followCamera = true;
       }
       ui.render(game.state);
-      ui.toast(gameMode === 'survival' ? arenaId === 'drill-mine' ? 'DRILL MINE SURVIVAL — WATCH THE TUNNELS' : arenaId === 'colosseum' ? 'ROBOT SURVIVAL — KEEP MOVING' : 'SURVIVAL — KEEP MOVING. THE TRI KEEP COMING.'
+      ui.toast(gameMode === 'story' ? 'STORY — CAPTURED BY THE COPPER GUARD'
+        : gameMode === 'survival' ? arenaId === 'drill-mine' ? 'DRILL MINE SURVIVAL — WATCH THE TUNNELS' : arenaId === 'copper-hills' ? 'COPPER HILLS — SURVIVE THE RAILWAY CREW' : arenaId === 'colosseum' ? 'ROBOT SURVIVAL — KEEP MOVING' : 'SURVIVAL — KEEP MOVING. THE TRI KEEP COMING.'
         : gameMode === 'practice' ? `PRACTICE — ${practiceName.toUpperCase()}`
         : arenaId === 'drill-mine' ? 'DRILL MINE — SPIDER FROM WAVE 4 · WALKER FROM WAVE 6'
+        : arenaId === 'copper-hills' ? 'COPPER HILLS — WATCH THE HAMMERS AND WHISTLES'
         : arenaId === 'colosseum' ? 'COLOSSEUM — ROBOT WAVE 001'
         : 'ENDLESS WAVE 001 — AIM YOUR CUTS. FIRST BOSS AT WAVE 005.');
-      canvas.focus({ preventScroll: true });
-      captureMouse();
+      if (game.state.mode === 'playing') { canvas.focus({ preventScroll: true }); captureMouse(); }
       if (ladderPractice && practiceType === 'copper-mine-walker') ui.toast('W / UP TO CLIMB · S / DOWN TO DESCEND · SPACE TO LET GO');
     },
     onArenaChange: arenaId => { scene.setArena(arenaId); },
@@ -360,15 +377,15 @@ function boot() {
       pendingCuts = [];
       scene.setArena(arenaId);
       setWarView(false);
-      const creature = [...CREATURE_CATALOG, ...COLOSSEUM_CATALOG, ...DRILL_MINE_CATALOG].find(entry => entry.id === type);
+      const creature = [...CREATURE_CATALOG, ...COLOSSEUM_CATALOG, ...DRILL_MINE_CATALOG, ...COPPER_HILLS_CATALOG].find(entry => entry.id === type);
       if (creature) game.startCreaturePractice(type, { arenaId, colosseumMode });
       else game.startBossPractice(type, { arenaId, colosseumMode });
       const target = game.state.enemies.find(enemy => creature ? enemy.type === type : enemy.boss);
       scene.look.angle = Math.atan2(target.x, target.z);
       const aimHeight = { blob: .55, ling: 1.06, brain: 1.98, gardener: 3.25, trider: 3.4, spreader: 1.35,
-        'copper-robot': 1.6, knight: 1.6, 'copper-drill-worm': .95, 'copper-head-catapult': 1.6, 'copper-drill-hound': 1.15,
-        'copper-repair-drone': 2.25, 'copper-spider-drone': 3.5, 'copper-mine-walker': 8, 'copper-fortress': 3.1, 'copper-mega-drill': 4.15 }[type] ?? 1.6;
-      scene.look.pitch = creature || ['copper-fortress', 'copper-mega-drill', 'copper-spider-drone', 'copper-mine-walker'].includes(type) ? Math.atan2(aimHeight - 1.88, Math.max(1, Math.hypot(target.x, target.z))) : 0.05;
+        'copper-robot': 1.6, knight: 1.6, 'copper-hill-bot': 1.5, 'copper-conductor': 1.9, 'copper-drill-worm': .95, 'copper-head-catapult': 1.6, 'copper-drill-hound': 1.15,
+        'copper-repair-drone': 2.25, 'copper-spider-drone': 3.5, 'copper-mine-walker': 8, 'copper-fortress': 3.1, 'copper-mega-drill': 4.15, 'giant-copper-hound': 3.4 }[type] ?? 1.6;
+      scene.look.pitch = creature || ['copper-fortress', 'copper-mega-drill', 'copper-spider-drone', 'copper-mine-walker', 'giant-copper-hound'].includes(type) ? Math.atan2(aimHeight - 1.88, Math.max(1, Math.hypot(target.x, target.z))) : 0.05;
       game.state.player.angle = scene.look.angle;
       ui.render(game.state);
       ui.toast(`${creature ? 'CREATURE' : 'BOSS'} PRACTICE — ${target.name.toUpperCase()}`);
@@ -376,6 +393,9 @@ function boot() {
       captureMouse();
     },
     onPause: togglePause,
+    onStoryContinue: () => storyAction('continueStoryScene'),
+    onStorySkip: () => storyAction('skipStoryScene'),
+    onStoryRetry: () => storyAction('retryStoryLevel'),
     onOctoTalk: openOctoConversation,
     onOctoSend: sendOctoMessage,
     onOctoChatClose: () => closeOctoConversation(),
@@ -411,6 +431,9 @@ function boot() {
       if (game.state.mode !== 'paused' || performance.now() - lastPointerUnlock > 250) togglePause();
       return;
     }
+    if (game.state.mode === 'cinematic' && !event.repeat && event.code === 'Enter') {
+      event.preventDefault(); storyAction('continueStoryScene'); return;
+    }
     if (event.code === 'KeyC' && !event.repeat && game.state.ultraEncounter && !game.state.ultraEncounter.complete
       && ['playing', 'paused'].includes(game.state.mode)) {
       event.preventDefault(); toggleUltraCamera(); return;
@@ -434,10 +457,10 @@ function boot() {
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   window.addEventListener('blur', () => {
     clearInput();
-    if (game.state.mode === 'playing') { game.pause(); releaseMouse(); ui.render(game.state); syncOctoDialogue(); }
+    if (['playing', 'cinematic'].includes(game.state.mode)) { game.pause(); releaseMouse(); ui.render(game.state); syncOctoDialogue(); }
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.state.mode === 'playing') { clearInput(); game.pause(); releaseMouse(); ui.render(game.state); syncOctoDialogue(); }
+    if (document.hidden && ['playing', 'cinematic'].includes(game.state.mode)) { clearInput(); game.pause(); releaseMouse(); ui.render(game.state); syncOctoDialogue(); }
   });
   document.addEventListener('pointerlockchange', () => {
     const captured = document.pointerLockElement === canvas;
@@ -601,15 +624,26 @@ function boot() {
           if (event.type === 'repair' && repaired) game.applySliceResult(event.id, repaired);
           audio.play(event.type);
         }
-        if (event.type === 'waveclear') { clearInput(); releaseMouse(); ui.toast('WAVE CLEARED — UPGRADE AND CONTINUE'); }
+        if (['storyscene', 'storylevel', 'storycomplete'].includes(event.type)) {
+          clearInput(); pendingCuts = [];
+          scene.setArena(game.state.arenaId);
+          if (event.type !== 'storylevel') releaseMouse();
+          else {
+            scene.look.angle = game.state.player.angle; scene.look.pitch = -.08;
+            ui.toast(`${game.state.story.levelName.toUpperCase()} — FIGHT FOR YOUR FREEDOM`);
+          }
+        }
+        if (event.type === 'waveclear') { clearInput(); releaseMouse(); ui.toast(game.state.gameMode === 'story' ? 'FIGHT CLEARED — CHOOSE YOUR UPGRADE' : 'WAVE CLEARED — UPGRADE AND CONTINUE'); }
         if (!isWar() && event.type === 'sever') ui.toast(event.legsLost ? 'LEGS CUT — MOVEMENT DAMAGED' : 'CLEAN CUT — ANATOMY DETACHED');
-        if (!isWar() && event.type === 'kill' && event.boss) ui.toast('BOSS DEFEATED — THE GAUNTLET CONTINUES');
+        if (!isWar() && event.type === 'kill' && event.boss && (game.state.gameMode !== 'story' || game.state.mode === 'playing')) ui.toast('BOSS DEFEATED — THE GAUNTLET CONTINUES');
         if (!isWar() && event.type === 'shield') ui.toast('SHIELD ACTIVE — WAIT FOR AN OPENING');
         if (event.type === 'survivalmilestone') {
           clearInput(); pendingCuts = []; releaseMouse();
           ui.toast(`THREAT ${event.level} — CHOOSE YOUR UPGRADE`);
         }
         if (event.type === 'survivalboss') ui.toast('BOSS INBOUND — KEEP MOVING');
+        if (event.type === 'trainwarning') ui.toast('TRAIN APPROACHING — GET OFF THE TRACKS');
+        if (event.type === 'houndsummon') ui.toast('GIANT HOUND SUMMONED A DRILL HOUND');
       }
     }
     if (game.state.mode === 'dead' || game.state.mode === 'victory') releaseMouse();
@@ -623,7 +657,15 @@ function boot() {
     animationFrame = requestAnimationFrame(tick);
   }
   ui.render(game.state);
-  if (ladderPractice || ultraPractice) {
+  if (!storyRequested && !ultraPractice && !ladderPractice && new URLSearchParams(location.search).get('arena') === 'copper-hills') {
+    ui.menuSelection.arenaId = 'copper-hills'; ui.showMenuStep('arena');
+    document.querySelector('#arena-copper-hills').scrollIntoView({ block: 'nearest' });
+  }
+  if (storyRequested) {
+    ui.menuSelection.gameMode = 'story'; ui.updateMenuChoices();
+    document.querySelector('#start-button').click();
+  }
+  if (!storyRequested && (ladderPractice || ultraPractice)) {
     Object.assign(ui.menuSelection, { gameMode: 'practice', arenaId: 'drill-mine' });
     document.querySelector('#mine-practice-choice').value = ultraPractice ? 'mech-spider-tank-ultra' : 'copper-mine-walker';
     ui.updateMenuChoices();

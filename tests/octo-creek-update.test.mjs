@@ -37,7 +37,7 @@ test('Octo explains the two camp groups, balanced hires, prices and veteran trai
 test('Creek Watch guidance covers endless nights, the map, preparation time and local save slots', () => {
   const reply = ask('How do I win Creek Watch?', 'sandbox-creek-watch');
   assert.match(reply, /endless nights.*middle of the lake bridge.*all fifteen sandbox areas/);
-  assert.match(reply, /Map buttons.*edge portal.*tower.*160 seconds/);
+  assert.match(reply, /Map buttons.*edge portal.*signal.*160 seconds.*78 seconds/);
   assert.match(reply, /Dawn pays a stipend and refills supplies/);
   const saves = replyAsOcto(createOctoChat(), 'Does Mosswake Creek save my progress?');
   assert.match(saves.reply, /Sandbox edits are tab-only.*Creek Watch has named local save slots/);
@@ -60,7 +60,7 @@ test('Octo explains the paid-once tower dining room and its safe exit', () => {
     'How do I sit in a chair in Mosswake Creek?',
   ]) {
     const reply = ask(question, 'sandbox-tower-dining');
-    assert.match(reply, /during the day.*Upgrade tower for 100 copper.*pay once.*Enter tower.*red tablecloth/);
+    assert.match(reply, /during the day.*Build signal tent for 7 copper.*Build signal tower for 100 copper.*pay once for each stage.*Enter tower.*red tablecloth/);
     assert.match(reply, /A\/D.*arrow keys.*tap.*four chairs.*E or Sit.*E or move to stand up.*Leave tower room.*Time and the outside watch pause/);
     assert.match(reply, /upgrade, your room location and your seated chair.*named Watch save slots/);
   }

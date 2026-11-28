@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crobon Whale · Croba Planet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 55%,#194958,#071b29 78%);color:#e9f6f9;font:16px/1.5 system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh}header,footer{position:fixed;left:0;right:0;padding:20px 24px;z-index:2}header{top:0;background:linear-gradient(#071b29ee,transparent)}footer{bottom:0;background:linear-gradient(transparent,#071b29ed)}h1{font-size:clamp(23px,3vw,34px);margin:0 0 5px}p{margin:4px 0;color:#b9d3dc}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button,a{font:inherit;border:1px solid #769aa7;background:#102e3de8;color:#eff9fb;padding:9px 13px;border-radius:8px;cursor:pointer;text-decoration:none}button[aria-pressed=true]{background:#285a6a;border-color:#9ec8d4}button:focus-visible,a:focus-visible{outline:3px solid #f6c18d;outline-offset:3px}#error{color:#ffb9a8}@media(max-width:600px){header,footer{padding:14px}button,a{font-size:14px;padding:8px 10px}}
+</style></head><body><header><h1>CROBA PLANET · Crobon Whale</h1><p>40 m · Six fins · Rear jet propulsion · Flexible blue body</p><div class="controls"><button id="quarter" aria-pressed="true">Three-quarter</button><button id="side" aria-pressed="false">Side</button><button id="front" aria-pressed="false">Front</button><button id="rear" aria-pressed="false">Rear jets</button><button id="jaws" aria-pressed="true">Close jaws</button><button id="animate" aria-pressed="false">Animate</button><a href="./">Play Croba</a></div></header>
+<canvas id="model" aria-label="Actual Crobon Whale game model"></canvas><footer><p id="status" role="status">Preparing the model…</p><p id="error" role="alert"></p></footer>
+<script type="module">
+import * as THREE from './vendor/three.module.js';
+import {OceanHunterRenderer} from './ocean-hunter-renderer.js';
+const canvas=document.querySelector('#model'),status=document.querySelector('#status');
+const portrait=new URLSearchParams(location.search).has('portrait');
+if(portrait){document.querySelector('header').hidden=true;document.querySelector('footer').hidden=true;
+  Object.assign(canvas.style,{width:'min(100vw, 175vh)',height:'min(100vh, 57.142857vw)',background:'radial-gradient(ellipse at 50% 55%,#194958,#071b29 78%)'});}
+let renderer,animal,view,time=0,animating=false,frame=0,last=0,angle='quarter',jaws=true;
+const world={oceanHunters:[{id:'ocean-hunter-1',x:0,y:0,z:0,heading:Math.PI/2,pitch:0,phase:.9,mode:'pursuing',state:'pursuing',speed:0,biteCooldown:0,bitePhase:.65,lengthMeters:40}],elapsed:0};
+const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-30,30,20,-20,.1,400);
+scene.add(new THREE.HemisphereLight(0xc1e8ff,0x19323b,2.4));
+const key=new THREE.DirectionalLight(0xffecd2,3.3);key.position.set(24,35,28);scene.add(key);
+const rim=new THREE.DirectionalLight(0x78cbe6,1.4);rim.position.set(-24,12,-20);scene.add(rim);
+const target=new THREE.Vector3(),box=new THREE.Box3(),size=new THREE.Vector3();
+function fit(){
+  box.setFromObject(view.group);box.getCenter(target);box.getSize(size);
+  const direction=new THREE.Vector3(...({quarter:[1,.25,1.3],side:[1,.16,.06],front:[.06,.12,1],rear:[-.7,.25,-1.3]}[angle])).normalize();
+  const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),direction).normalize(),up=new THREE.Vector3().crossVectors(direction,right);
+  let width=0,height=0;
+  for(const x of[box.min.x,box.max.x])for(const y of[box.min.y,box.max.y])for(const z of[box.min.z,box.max.z]){
+    const corner=new THREE.Vector3(x,y,z).sub(target);width=Math.max(width,Math.abs(corner.dot(right))*2);height=Math.max(height,Math.abs(corner.dot(up))*2);
+  }
+  const aspect=canvas.clientWidth/canvas.clientHeight,h=Math.max(height,width/aspect)*(portrait?1.1:1.2);
+  camera.left=-h*aspect/2;camera.right=h*aspect/2;camera.top=h/2;camera.bottom=-h/2;
+  camera.position.copy(target).addScaledVector(direction,100);camera.lookAt(target);camera.updateProjectionMatrix();
+}
+function draw(){
+  world.elapsed=time;
+  animal.phase=.9+time*2.1;animal.bitePhase=jaws?.65:0;animal.mode=animal.state=jaws?'pursuing':'patrolling';
+  view.update(world,time,false);renderer.render(scene,camera);
+  status.textContent=`Actual game model · ${animating?'Swimming':'Paused'} · ${jaws?'Jaws open':'Jaws closed'}`;
+  status.dataset.render=JSON.stringify({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,lengthMeters:40,time});
+}
+function pause(){animating=false;cancelAnimationFrame(frame);document.querySelector('#animate').textContent='Animate';document.querySelector('#animate').setAttribute('aria-pressed','false');}
+function loop(now){if(!animating||document.hidden)return;if(now-last>=1000/24){last=now;time+=1/24;draw();}frame=requestAnimationFrame(loop);}
+for(const id of['quarter','side','front','rear'])document.querySelector('#'+id).onclick=()=>{
+  angle=id;for(const option of['quarter','side','front','rear'])document.querySelector('#'+option).setAttribute('aria-pressed',String(option===id));fit();draw();
+};
+document.querySelector('#jaws').onclick=()=>{jaws=!jaws;document.querySelector('#jaws').setAttribute('aria-pressed',String(jaws));document.querySelector('#jaws').textContent=jaws?'Close jaws':'Open jaws';draw();};
+document.querySelector('#animate').onclick=()=>{if(animating){pause();draw();return;}animating=true;last=0;document.querySelector('#animate').textContent='Pause';document.querySelector('#animate').setAttribute('aria-pressed','true');frame=requestAnimationFrame(loop);};
+window.addEventListener('resize',()=>{if(renderer){renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);fit();draw();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+window.addEventListener('pagehide',()=>{pause();view?.dispose();renderer?.dispose();},{once:true});
+try{
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+  animal=world.oceanHunters[0];view=new OceanHunterRenderer(world);scene.add(view.group);view.update(world,0,false);fit();draw();
+}catch(error){status.textContent='The model could not load.';document.querySelector('#error').textContent=error.message;console.error('Croba Crobon Whale preview:',error);}
+</script></body></html>

@@ -204,7 +204,7 @@ export class PenguinRenderer{
     }
     this.local.scale.set(1,1,1);
     let footHeight=0;
-    if(!swimming){
+    if(!swimming&&!bird.squidHeldBy){
      if(Number.isFinite(bird.feetSurfaceZ))footHeight=(bird.feetSurfaceZ-bird.z)/(25*scale);
      else{
       const x=bird.x+(Math.sin(bird.heading)*side*.105+Math.cos(bird.heading)*gait*side*.055)*25*scale,y=bird.y+(-Math.cos(bird.heading)*side*.105+Math.sin(bird.heading)*gait*side*.055)*25*scale;

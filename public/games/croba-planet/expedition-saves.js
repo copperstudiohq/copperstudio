@@ -10,6 +10,7 @@ import {ITEMS,BAG_CAPACITY,ediblePlants} from './survival.js';
 import {getPenguinEggs,PENGUIN_EGG_LAY_SECONDS} from './penguin-nests.js';
 import {snapshotPenguinBrood,restorePenguinBrood,isPenguinOffspringPosition,PENGUIN_EGG_HATCH_SECONDS,PENGUIN_CHICK_GROW_SECONDS,MAX_CROBON_OFFSPRING} from './penguin-lifecycle.js';
 import {snapshotWildlifeLifecycle,validateWildlifeLifecycle,restoreWildlifeLifecycle} from './wildlife-lifecycle.js';
+import {snapshotCliffwings,validateCliffwings,restoreCliffwings} from './cliffwing-lifecycle.js';
 import {updateCaveWorms} from './cave-sand-worms.js';
 import {WATER_LEVEL,EYE_HEIGHT} from './terrain.js';
 import {NEW_PERIMETER_BOUNDS} from './world-perimeter.js';
@@ -20,6 +21,7 @@ import {JELLYFISH_SPIRES} from './jellyfish-spires-data.js';
 import {clearSubmarineLoadPose} from './submarine-player.js';
 import {clearSpiresLoadPose} from './spires-save-pose.js';
 import {getBestiaryEntries} from './bestiary.js';
+import {snapshotOceanHunters,validateOceanHunters,restoreOceanHunters} from './ocean-hunter.js';
 const VERSION=1;
 const removedStarterPlantIds=new Set(PREPARED_STARTER_PLANTS.map(p=>p.id));
 let template;
@@ -30,6 +32,10 @@ function base(){
 const fail=message=>{throw new Error(`Invalid Croba save: ${message}`);};
 const number=(n,min,max,label)=>{if(!Number.isFinite(n)||n<min||n>max)fail(label);return n;};
 const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
+function validateCliffwingFamilies(value,elapsed){
+ try{return validateCliffwings(value,elapsed);}
+ catch(error){fail(`Cliffwing families: ${error instanceof Error?error.message:'invalid state'}`);}
+}
 
 /** Compact progress, independent of the immutable map and transient wildlife AI. */
 export function snapshotExpedition(world,look){
@@ -37,8 +43,8 @@ export function snapshotExpedition(world,look){
  const p=world.player;
  return validateExpeditionSnapshot({version:VERSION,level:world.mapId,state:{elapsed:world.elapsed,respawns:world.respawns},
   player:{x:p.x,y:p.y,z:p.z,health:p.health,oxygen:p.oxygen,warmth:p.warmth,hunger:p.hunger,swimming:p.swimming},
-  look:{yaw:look.yaw,pitch:look.pitch},inventory:world.inventory,quickSlots:world.quickSlots,activeQuickSlot:world.activeQuickSlot,copperCargo:world.copperCargo,crafting:world.crafting,structures:world.structures,harvestedPlants:world.harvestedPlants,takenPenguinEggs:world.takenPenguinEggs,penguinEggLaying:world.penguinEggLaying,penguinBrood:snapshotPenguinBrood(world),wildlifeLifecycle:snapshotWildlifeLifecycle(world),
-  discoveries:world.items.filter(i=>i.collected).map(i=>i.id),bestiary:world.bestiary});
+  look:{yaw:look.yaw,pitch:look.pitch},inventory:world.inventory,quickSlots:world.quickSlots,activeQuickSlot:world.activeQuickSlot,copperCargo:world.copperCargo,crafting:world.crafting,structures:world.structures,harvestedPlants:world.harvestedPlants,takenPenguinEggs:world.takenPenguinEggs,penguinEggLaying:world.penguinEggLaying,penguinBrood:snapshotPenguinBrood(world),wildlifeLifecycle:snapshotWildlifeLifecycle(world),cliffwings:snapshotCliffwings(world),
+  discoveries:world.items.filter(i=>i.collected).map(i=>i.id),bestiary:world.bestiary,oceanHunter:snapshotOceanHunters(world)});
 }
 /** Whitelist fields and IDs before any imported state reaches the simulation. */
 export function validateExpeditionSnapshot(value){
@@ -94,12 +100,16 @@ export function validateExpeditionSnapshot(value){
   }
  }
  const wildlifeLifecycle=validateWildlifeLifecycle(value.wildlifeLifecycle,{...initial.wildlifeWorld,elapsed:state.elapsed,penguinBrood});
+ const cliffwings=validateCliffwingFamilies(value.cliffwings,state.elapsed);
+ let oceanHunter;
+ try{oceanHunter=validateOceanHunters(value.oceanHunter);}
+ catch(error){fail(`Crobon Whale: ${error instanceof Error?error.message:'invalid state'}`);}
  const plantIds=initial.plantIds,harvestedPlants={};
  for(const [id,until]of Object.entries(value.harvestedPlants)){if(!plantIds.has(id)){if(removedStarterPlantIds.has(id))continue;fail('harvested plant');}harvestedPlants[id]=number(until,0,state.elapsed+120.001,'regrowth time');}
  const itemIds=initial.itemIds;if(!Array.isArray(value.discoveries)||value.discoveries.length>itemIds.size||value.discoveries.some(id=>!itemIds.has(id)))fail('discoveries');
  const species=initial.species,bestiary={};
  for(const [id,entry]of Object.entries(value.bestiary)){if(!species.has(id)||!record(entry))fail('bestiary');bestiary[id]={firstSeenAt:number(entry.firstSeenAt,0,state.elapsed,'discovery time')};}
- return {version:VERSION,level:initial.mapId,state,player,look,inventory,...equipment,crafting,structures,harvestedPlants,takenPenguinEggs,penguinEggLaying,penguinBrood,wildlifeLifecycle,discoveries:[...new Set(value.discoveries)],bestiary};
+ return {version:VERSION,level:initial.mapId,state,player,look,inventory,...equipment,crafting,structures,harvestedPlants,takenPenguinEggs,penguinEggLaying,penguinBrood,wildlifeLifecycle,cliffwings,oceanHunter,discoveries:[...new Set(value.discoveries)],bestiary};
 }
 export function restoreExpedition(world,value,look){
  const save=validateExpeditionSnapshot(value);resetWorld(world);
@@ -118,9 +128,11 @@ export function restoreExpedition(world,value,look){
  Object.assign(world,{buildPlan:'universal-base',buildRotation:0,buildPreview:null,buildPreviewKey:null});
  restorePenguinBrood(world,save.penguinBrood);
  restoreWildlifeLifecycle(world,save.wildlifeLifecycle);
+ restoreCliffwings(world,save.cliffwings);
  updateCaveWorms(world);
  for(const item of world.items)item.collected=save.discoveries.includes(item.id);
  world.collected=save.discoveries.length;world.complete=world.collected===world.items.length;world.harvestVersion++;
  world.biome=getWorldBiome(world,world.player.x,world.player.y,world.player.underwater);
- Object.assign(look,save.look);world.notice='Expedition restored. Wildlife resumes from its prepared homes.';world.noticeTime=6;return world;
+ restoreOceanHunters(world,save.oceanHunter);
+ Object.assign(look,save.look);world.notice='Expedition restored.';world.noticeTime=6;return world;
 }

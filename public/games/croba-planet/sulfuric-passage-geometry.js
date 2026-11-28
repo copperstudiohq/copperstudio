@@ -1,5 +1,8 @@
 import * as THREE from './vendor/three.module.js';
 import {SULFURIC_ARCH as ARCH,SULFURIC_PASSAGE as PASSAGE,getSulfuricPassageFloor} from './sulfuric-biome.js';
+import {SULFUR_GATE_CUT} from './sulfur-gate-cut.js';
+import {getOrangeCliffMeshData} from './orange-cliff-surface.js';
+import {createProjectedSulfurLiner} from './sulfur-gate-liner.js';
 
 /** Cut a convex arch prism from real stone triangles. Interpolated colors keep
  * original cliffs intact; no transparent decal or concealed wall spans the hole. */
@@ -9,7 +12,7 @@ export function carveSulfuricPassage(source){
     const a=ARCH[i],b=ARCH[(i+1)%ARCH.length],nx=b[1]-a[1],ny=a[0]-b[0];
     planes.push([nx,ny,0,-nx*(PASSAGE.x+a[0])/25-ny*a[1]/25]);
   }
-  planes.push([0,0,1,-(PASSAGE.innerY+2)/25],[0,0,-1,(PASSAGE.outerY-2)/25]);
+  planes.push([0,0,1,-SULFUR_GATE_CUT.frontY/25],[0,0,-1,SULFUR_GATE_CUT.backY/25]);
   const positions=[],colors=[];let cut=0;
   const push=polygon=>{for(let i=1;i<polygon.length-1;i++)for(const p of [polygon[0],polygon[i],polygon[i+1]]){positions.push(...p.slice(0,3));colors.push(...p.slice(3));}};
   const split=(polygon,plane)=>{
@@ -25,7 +28,7 @@ export function carveSulfuricPassage(source){
     const triangle=[0,1,2].map(j=>[position.getX(i+j),position.getY(i+j),position.getZ(i+j),color.getX(i+j),color.getY(i+j),color.getZ(i+j)]);
     const xs=triangle.map(p=>p[0]),ys=triangle.map(p=>p[1]),zs=triangle.map(p=>p[2]);
     if(Math.max(...xs)<(PASSAGE.x-150)/25||Math.min(...xs)>(PASSAGE.x+150)/25||Math.max(...ys)<PASSAGE.floor/25||Math.min(...ys)>PASSAGE.ceiling/25
-      ||Math.max(...zs)<(PASSAGE.outerY-2)/25||Math.min(...zs)>(PASSAGE.innerY+2)/25){push(triangle);continue;}
+      ||Math.max(...zs)<SULFUR_GATE_CUT.backY/25||Math.min(...zs)>SULFUR_GATE_CUT.frontY/25){push(triangle);continue;}
     let pending=triangle;
     for(const plane of planes){if(pending.length<3)break;const parts=split(pending,plane);if(parts.outside.length>=3)push(parts.outside);pending=parts.inside;}
     if(pending.length>=3)cut++;
@@ -64,25 +67,72 @@ export function createSulfuricTunnelGeometry(){
     perimeter=next;
   }
   const linerCount=positions.length/3;
+  const normalA=new THREE.Vector3(),normalB=new THREE.Vector3(),normalC=new THREE.Vector3();
+  const rockVertex=(p,shade=1)=>{
+    const x=(p[0]+PASSAGE.x)/25,y=p[1]/25,z=p[2]/25;
+    // The actual enclosing coast gets its orange pigment from the shared map,
+    // with vertex colors disabled. Keep exterior vertices neutral so this
+    // vertex-colored tunnel does not multiply that orange albedo a second time.
+    tint.setRGB(shade,shade,shade);
+    positions.push(x,y,z);uvs.push((p[0]+p[2]*.37)/75,p[1]/75);colors.push(tint.r,tint.g,tint.b);
+  };
+  const rockTriangle=(a,b,c,shade=1,solidCenter=null)=>{
+    if(solidCenter){
+      normalA.fromArray(b).sub(normalB.fromArray(a));normalC.fromArray(c).sub(normalB);normalA.cross(normalC);
+      normalB.fromArray(a).add(normalC.fromArray(b)).add(normalC.fromArray(c)).multiplyScalar(1/3).sub(solidCenter);
+      if(normalA.dot(normalB)<0)[b,c]=[c,b];
+    }
+    for(const p of[a,b,c])rockVertex(p,shade);
+  };
+  let slabCount=0;
   for(const [mouth,direction]of [[PASSAGE.innerY,1],[PASSAGE.outerY,-1]]){
-    // Alternating raised laminae make chipped rock, rather than a smooth torus.
-    const widths=[0,7,18,36,61,86,110],depths=[0,3,5,2,-3,-9,-17];
-    // Frame only the sides and roof. No horizontal lip projects into the ocean.
-    for(let edge=1;edge<ARCH.length;edge++){
-      const a=ARCH[edge],b=ARCH[(edge+1)%ARCH.length],point=(step,ring)=>{
-        const u=step/6,x=a[0]+(b[0]-a[0])*u,z=a[1]+(b[1]-a[1])*u;
-        const phase=edge+u,chip=ring===0?0:1+.18*Math.sin(phase*2.1)+.07*Math.cos(phase*9.7);
-        const p=expand(x,z,widths[ring]*chip,mouth+direction*(depths[ring]+(ring===0?0:2*Math.sin(phase*5.1+ring))));
-        p[1]+=(getSulfuricPassageFloor(PASSAGE.x+x,mouth)-PASSAGE.floor)*Math.max(0,(50-z)/(50-PASSAGE.floor));return p;
-      };
-      for(let step=0;step<6;step++)for(let ring=0;ring<widths.length-1;ring++){
-        // Fade the mineral tint into the cliff's own rock map, rather than
-        // painting a contrasting concentric border around the opening.
-        const tone=new THREE.Color(0xe2d4be).lerp(new THREE.Color(0xffffff),ring/(widths.length-2));
-        quad(point(step,ring),point(step+1,ring),point(step,ring+1),point(step+1,ring+1),tone.getHex());
+    const at=(edge,u,offset,depth)=>{
+      const a=ARCH[edge],b=ARCH[(edge+1)%ARCH.length],x=a[0]+(b[0]-a[0])*u,z=a[1]+(b[1]-a[1])*u;
+      const p=expand(x,z,offset,mouth+direction*depth);
+      p[1]+=(getSulfuricPassageFloor(PASSAGE.x+x,mouth)-PASSAGE.floor)*Math.max(0,(50-z)/(50-PASSAGE.floor));return p;
+    };
+    // A single shallow seam-cover joins the unchanged liner to buried stone.
+    // Its varying outer edge is hidden among unequal fracture slabs, rather
+    // than repeating a stack of concentric decorative rings. No floor lip.
+    const outer=(edge,u)=>{
+      const phase=edge+u,width=34+16*Math.sin(phase*1.37+.6)+8*Math.cos(phase*3.4);
+      return at(edge,u,width,-2-2*Math.sin(phase*1.1)**2);
+    };
+    for(let edge=1;edge<ARCH.length;edge++)for(let step=0;step<6;step++){
+      const u=step/6,v=(step+1)/6,a=at(edge,u,0,0),b=at(edge,v,0,0),c=outer(edge,u),d=outer(edge,v);
+      rockTriangle(a,b,c);rockTriangle(b,d,c);
+    }
+    // Each closed wedge stays wholly outside one convex ARCH face. Its back
+    // and outer corners bury into the real cliff, while the inner broken edge
+    // projects only a few units. Long roof plates and offset shoulders have
+    // different joints on each mouth; there is no radial brick rhythm.
+    const slabs=[
+      [1,0,.53,8,102,7],[1,.46,1,15,76,3],
+      [2,.08,.91,5,96,8],[3,0,.92,13,124,5],
+      [4,.10,1,6,91,10],[5,0,.81,17,112,4],
+      [6,.12,1,8,75,8],[7,0,.86,4,119,6],
+      [8,0,.41,12,83,4],[8,.36,1,5,108,9],
+    ];
+    for(const [index,spec]of slabs.entries()){
+      const [edge,from,to,inset,width,projection]=spec,back=direction<0;
+      const lo=Math.max(0,from+(back ? .035*Math.sin(index*2) : 0)),hi=Math.min(1,to+(back ? .025*Math.cos(index*1.7) : 0));
+      const innerA=inset,innerB=inset+4*Math.sin(index*1.9),outerA=width,outerB=width*(.78+.18*Math.sin(index*1.3+.7));
+      const relief=.45+projection*.04;
+      const front=[at(edge,lo,innerA,relief),at(edge,hi,innerB,relief-.3),at(edge,lo,outerA,-3-index%3*.45),at(edge,hi,outerB,-2.6-index%4*.4)];
+      const rear=front.map(p=>[p[0],p[1],p[2]-direction*(65+index%3*8)]),points=[...front,...rear];
+      const middle=front.reduce((sum,p)=>sum.add(normalA.fromArray(p)),new THREE.Vector3()).multiplyScalar(.25);
+      middle.z+=direction*.35;points.push(middle.toArray());
+      const centroid=points.slice(0,8).reduce((sum,p)=>sum.add(normalA.fromArray(p)),new THREE.Vector3()).multiplyScalar(1/8);
+      for(const face of[[0,1,8],[1,3,8],[3,2,8],[2,0,8],[4,6,5],[5,6,7]])rockTriangle(...face.map(i=>points[i]),1,centroid);
+      for(const [a,b]of[[0,1],[1,3],[3,2],[2,0]]){
+        rockTriangle(points[a],points[a+4],points[b],1,centroid);rockTriangle(points[b],points[a+4],points[b+4],1,centroid);
       }
+      slabCount++;
     }
   }
+  const projectedLinerStart=positions.length/3;
+  for(const face of createProjectedSulfurLiner(getOrangeCliffMeshData().tops))
+    rockTriangle(...face.map(p=>[p.x-PASSAGE.x,p.z,p.y]));
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   g.computeVertexNormals();
@@ -93,5 +143,7 @@ export function createSulfuricTunnelGeometry(){
   }
   for(const sum of averages.values())sum.normalize();
   for(let i=0;i<linerCount;i++){const sum=averages.get(key(i));normal.setXYZ(i,sum.x,sum.y,sum.z);}
-  g.userData.linerVertexCount=linerCount;g.computeBoundingSphere();return g;
+  g.userData.linerVertexCount=linerCount;g.userData.entranceSlabs=slabCount;
+  g.userData.projectedLinerStart=projectedLinerStart;g.userData.projectedLinerCount=positions.length/3-projectedLinerStart;
+  g.computeBoundingSphere();return g;
 }

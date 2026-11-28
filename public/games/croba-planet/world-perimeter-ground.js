@@ -1,16 +1,16 @@
 import * as THREE from './vendor/three.module.js';
 import {MAIN_COLLAR_CELLS,SULFUR_COLLAR_CELLS} from './world-perimeter-data.js';
 import {getSeabedHeight} from './seabed.js';
-import {getSulfuricGround,SULFURIC_LAND} from './sulfuric-biome.js';
+import {getSulfuricTerrainHeight} from './sulfur-west-extension.js';
 
-/** Fixed fifty-unit collar cells continue the nearest prepared edge vertices.
+/** Fixed fifty-unit collar cells sample the prepared core and western heights.
  * No map placement or new height field is generated while loading. Cells
  * extend beneath the outward wall thickness, preventing exposed floor cracks. */
 export function createPerimeterGround(region){
  const cells=region==='main'?MAIN_COLLAR_CELLS:region==='sulfur'?SULFUR_COLLAR_CELLS:null;
  if(!cells)throw new TypeError('Perimeter ground needs a known region.');
- const positions=[],colors=[],uvs=[],tint=new THREE.Color(),land=SULFURIC_LAND;
- const height=(x,y)=>region==='main'?getSeabedHeight(x,y):getSulfuricGround(Math.max(land.minX,Math.min(land.maxX,x)),Math.max(land.minY,Math.min(land.maxY,y)));
+ const positions=[],colors=[],uvs=[],tint=new THREE.Color();
+ const height=(x,y)=>region==='main'?getSeabedHeight(x,y):getSulfuricTerrainHeight(x,y);
  const emit=(x,y)=>{
   const z=height(x,y);positions.push(x/25,z/25,y/25);uvs.push(x/100,y/100);
   if(region==='main')tint.setHex(0xf2e6cf);

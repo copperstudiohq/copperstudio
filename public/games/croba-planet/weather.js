@@ -59,12 +59,13 @@ function snowTexture() {
   return texture;
 }
 
-/** A permanent two-batch Arctic blizzard, driven by a pausable simulation clock. */
+/** Two-batch Arctic snowfall, driven by storm intensity and a pausable clock. */
 export class Blizzard {
   constructor(quality = renderQuality()) {
     this.group = new THREE.Group();
-    this.group.name = "permanent-croba-blizzard";
+    this.group.name = "croba-arctic-snowfall";
     this.quality = quality;
+    this.baseOpacity = Object.freeze({ flakes: .95, streaks: quality.mobile ? .55 : .50 });
     const rng = random(0xb11a20);
     const seed = (count) => Array.from({ length: count }, (_, index) => ({
       x: rng() * 2 - 1, y: rng() * 2 - 1, z: rng() * 2 - 1,
@@ -80,7 +81,7 @@ export class Blizzard {
     this.flakeGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
     this.flakes = new THREE.Points(this.flakeGeometry, new THREE.PointsMaterial({
       map: this.texture, color: 0xf4faff, size: quality.mobile ? 0.115 : 0.10,
-      transparent: true, opacity: 0.95, alphaTest: 0.025, depthWrite: false, toneMapped: false,
+      transparent: true, opacity: this.baseOpacity.flakes, alphaTest: 0.025, depthWrite: false, toneMapped: false,
     }));
     this.flakes.name = "layered-snowflakes";
     this.flakes.frustumCulled = false;
@@ -88,7 +89,7 @@ export class Blizzard {
     this.streakGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(quality.streaks * 6), 3));
     this.streakGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
     this.streaks = new THREE.LineSegments(this.streakGeometry, new THREE.LineBasicMaterial({
-      color: 0xeaf5ff, transparent: true, opacity: quality.mobile ? 0.55 : 0.50,
+      color: 0xeaf5ff, transparent: true, opacity: this.baseOpacity.streaks,
       depthWrite: false, toneMapped: false,
     }));
     this.streaks.name = "wind-driven-snow-streaks";
@@ -99,12 +100,16 @@ export class Blizzard {
 
   /** Snow surrounds the Arctic camera; underwater and the clear blue ocean hide both layers.
    * boundaryX is the eastern edge in render metres, used to prevent snow spillover.
+   * Intensity fades existing particles, never changing their advection speed.
    */
   update(cameraPosition, time, {
-    underwater = false, reducedMotion = false, blueOcean = false, boundaryX = Infinity,
+    underwater = false, reducedMotion = false, blueOcean = false, boundaryX = Infinity, intensity = 1,
   } = {}) {
     const clock = reducedMotion || !Number.isFinite(time) ? 0 : time;
-    const visible = !underwater && !blueOcean;
+    const strength = Number.isFinite(intensity) ? Math.max(0, Math.min(1, intensity)) : 1;
+    this.flakes.material.opacity = this.baseOpacity.flakes * strength;
+    this.streaks.material.opacity = this.baseOpacity.streaks * strength;
+    const visible = strength > 0 && !underwater && !blueOcean;
     this.group.visible = this.flakes.visible = this.streaks.visible = visible;
     this.group.position.copy(cameraPosition);
     if (!visible) return;

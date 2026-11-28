@@ -10,6 +10,8 @@ const youngWormDiscoveryPoses=new WeakMap();
 import {BESTIARY_FIELD_NOTES} from './bestiary-notes.js';
 import {tuskjawBodyAxis} from './tuskjaw-shark.js';
 import {getSulfurLizardScale} from './sulfur-lizards.js';
+import {cliffwingScale} from './cliffwing-lifecycle.js';
+import {oceanHunterBodyAxis,OCEAN_HUNTER_RADIUS} from './ocean-hunter.js';
 
 export const BESTIARY_RADIUS_METERS = 10;
 const RANGE = BESTIARY_RADIUS_METERS * 25;
@@ -31,6 +33,8 @@ export const BESTIARY_SPECIES = Object.freeze([
   {id:'tuskjaw-shark',name:'Crobonic Tuskon',size:'20 m long'},
   {id:'sulfur-maw-lizard',name:'Sulfur Maw Lizard',size:'0.5 m small · 1 m body + tail large'},
   {id:'sulfur-sand-worm',name:'Crobonic Artic Sulfur Worm',size:'2–5 m cave young · 100 m adult'},
+  {id:'cliffwing',name:'Crobon Cliffwing',size:'7 m long · four membrane wings'},
+  {id:'ocean-hunter',name:'Crobon Whale',size:'40 m long'},
 ].map(definition=>Object.freeze({...definition,...BESTIARY_FIELD_NOTES[definition.id]})));
 
 const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
@@ -147,6 +151,19 @@ function nearTreeStalker(eye, animal) {
     { x: animal.x, y: animal.y, z: animal.z + TREE_STALKER_EYE_LOCAL[1] * 25 * scale }, 11.25 * scale);
 }
 
+/** The seven-metre snout-to-tail body follows its live three-dimensional
+ * flight axis. Wing spread and old patrol anchors never inflate body range.
+ */
+function nearCliffwing(eye, animal) {
+  if(!point(animal))return false;
+  const length=positive(animal.lengthMeters,7),heading=animal.heading??0,pitch=animal.pitch??0;
+  if(!length||!Number.isFinite(heading)||!Number.isFinite(pitch))return false;
+  const scale=length/7*cliffwingScale(animal),half=72.5*scale,radius=15*scale;
+  const horizontal=Math.cos(pitch),dx=Math.cos(heading)*horizontal*half,dy=Math.sin(heading)*horizontal*half,dz=Math.sin(pitch)*half;
+  return nearCapsule(eye,{x:animal.x-dx,y:animal.y-dy,z:animal.z-dz},
+    {x:animal.x+dx,y:animal.y+dy,z:animal.z+dz},radius);
+}
+
 /** Definitions plus expedition state. Reading this view never changes the world. */
 export function getBestiaryEntries(world) {
   return BESTIARY_SPECIES.map((definition) => {
@@ -205,6 +222,8 @@ export function updateBestiary(world) {
       if(animal?.lifecycleRenderOnly){let pose=youngWormDiscoveryPoses.get(animal);if(!pose){pose={};youngWormDiscoveryPoses.set(animal,pose);}worm=sampleJuvenileSandWorm(animal,world.elapsed,pose);}
       return list(worm?.segments).some(s=>point(s)&&positive(s.radius,null)&&Number.isFinite(s.ground)&&s.z+s.radius>s.ground&&nearSphere(eye,s,s.radius));
     }],
+    ['cliffwing',world.cliffwings,nearCliffwing],
+    ['ocean-hunter',world.oceanHunters,(eye,animal)=>point(animal)&&Number.isFinite(animal.heading)&&nearCapsule(eye,...oceanHunterBodyAxis(animal),OCEAN_HUNTER_RADIUS)],
   ];
   const found = [];
   for (const [id, animals, near] of checks) {

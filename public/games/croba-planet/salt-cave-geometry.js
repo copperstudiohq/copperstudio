@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {SALT_CAVE_SHAFT,SALT_SHAFT_RING,saltCaveSection,saltCaveMeshNode,SALT_CAVE_GRID} from './salt-cave.js';
+import {westernSaltCaveMeshingBounds,WESTERN_SALT_CAVE_GRID,SALT_CAVE_GRID_JOIN_X} from './salt-cave-extension.js';
 
 /** Face-aligned UVs keep the shared Shell Field stone from stretching on walls. */
 function projectStoneUvs(geometry){
@@ -54,8 +55,17 @@ export function carveSaltGeyserShaft(source){
  * through the roof. The sole open end meets the carved ocean cliff. */
 export function createSaltCaveGeometry(groundAt){
  const cliffMouthY=-11298;
- const positions=[],colors=[],uvs=[],tint=new THREE.Color();
+ const positions=[],colors=[],uvs=[],tint=new THREE.Color();let collapsedWesternTriangles=0;
  const emit=(a,b,c)=>{
+  // Clipping can produce a valid double-precision sliver whose vertices
+  // collapse at the actual Float32 GPU precision. Omit only exact zero-area
+  // western faces; original fine-grid cave triangles remain untouched.
+  if(Math.max(a[0],b[0],c[0])<=SALT_CAVE_GRID_JOIN_X){
+   const ax=Math.fround(a[0]/25),ay=Math.fround(a[2]/25),az=Math.fround(a[1]/25);
+   const bx=Math.fround(b[0]/25)-ax,by=Math.fround(b[2]/25)-ay,bz=Math.fround(b[1]/25)-az;
+   const cx=Math.fround(c[0]/25)-ax,cy=Math.fround(c[2]/25)-ay,cz=Math.fround(c[1]/25)-az;
+   if(by*cz-bz*cy===0&&bz*cx-bx*cz===0&&bx*cy-by*cx===0){collapsedWesternTriangles++;return;}
+  }
   for(const p of[a,b,c]){positions.push(p[0]/25,p[2]/25,p[1]/25);uvs.push(p[0]/90,p[1]/90+p[2]/75);
    const grain=.86+.10*Math.sin(p[0]*.036+p[1]*.018+p[2]*.12)**2;
    tint.setRGB(grain,grain,grain);colors.push(...tint.toArray());}
@@ -84,9 +94,25 @@ export function createSaltCaveGeometry(groundAt){
  // The physical capture zone begins just outside the cliff, but its rock
  // sleeve must stop flush with the cut instead of protruding into the ocean.
  const node=(x,y)=>{const q=saltCaveMeshNode(x,y);return{x,y,f:Math.min(q.clearance,cliffMouthY-y),floor:q.floor,roof:q.roof};};
- for(let y=-13950;y<-11250;y+=SALT_CAVE_GRID)for(let x=4000;x<6450;x+=SALT_CAVE_GRID){
-  const a=node(x,y),b=node(x+25,y),c=node(x+25,y+25),d=node(x,y+25);
-  if(Math.max(a.f,b.f,c.f,d.f)<0)continue;triangle([a,b,c]);triangle([a,c,d]);
+ const cells=new Set();
+ const cell=(x,y,step=SALT_CAVE_GRID)=>{
+  const key=`${x}:${y}`;if(cells.has(key))return;cells.add(key);
+  const a=node(x,y),b=node(x+step,y),c=node(x+step,y+step),d=node(x,y+step);
+  if(Math.max(a.f,b.f,c.f,d.f)<0)return;
+  if(step===WESTERN_SALT_CAVE_GRID&&x+step===SALT_CAVE_GRID_JOIN_X){
+   const middle=node(x+step,y+step/2);triangle([a,b,middle]);triangle([a,middle,c]);
+  }else triangle([a,b,c]);
+  triangle([a,c,d]);
+ };
+ // Emit the old lattice first, retaining its original order and surfaces.
+ for(let y=-13950;y<-11250;y+=SALT_CAVE_GRID)for(let x=4000;x<6450;x+=SALT_CAVE_GRID)cell(x,y);
+ for(const bounds of westernSaltCaveMeshingBounds()){
+  for(const step of[WESTERN_SALT_CAVE_GRID,SALT_CAVE_GRID]){
+   const minX=step===WESTERN_SALT_CAVE_GRID?bounds.minX:Math.max(bounds.minX,SALT_CAVE_GRID_JOIN_X);
+   const maxX=step===WESTERN_SALT_CAVE_GRID?Math.min(bounds.maxX,SALT_CAVE_GRID_JOIN_X):bounds.maxX;
+   const startX=Math.floor(minX/step)*step,startY=Math.floor(bounds.minY/step)*step;
+   for(let y=startY;y<bounds.maxY;y+=step)for(let x=startX;x<maxX;x+=step)cell(x,y,step);
+  }
  }
  const source=new THREE.BufferGeometry();source.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));source.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));source.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
  // Only the roof needs a hole; re-append the floor under the shaft afterwards.
@@ -100,5 +126,6 @@ export function createSaltCaveGeometry(groundAt){
   for(const p of[center,[...a,qa.floor],[...b,qb.floor]])add(p);
  }
  const shaft=new THREE.BufferGeometry();shaft.setAttribute('position',new THREE.Float32BufferAttribute(shaftPositions,3));shaft.setAttribute('uv',new THREE.Float32BufferAttribute(shaftUvs,2));shaft.computeVertexNormals();shaft.computeBoundingSphere();
+ geometry.userData.collapsedWesternTriangles=collapsedWesternTriangles;
  projectStoneUvs(geometry);projectStoneUvs(shaft);return{geometry,shaft};
 }
