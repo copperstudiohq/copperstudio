@@ -1,5 +1,5 @@
 import { CORE_MAP_OFFSET, HEIGHT, POND_LEVEL, VIEW_WIDTH, pixelNoise, quarryHeight } from './simulation.js';
-import { drawSceneSky, drawTriOpus, drawTriPortal, drawTriPortalAura, sceneGlow, sceneOval } from './art.js';
+import { drawSceneSky, drawTriOpus, drawTriPortal, drawTriPortalAura, sceneGlow, sceneOval, triHeartbeatSwell } from './art.js';
 import { WATCH_BOUNDS, WATCH_BRIDGE, WATCH_CAMPS, WATCH_COIN_TOSS_TICKS, WATCH_PIGEONS, WATCH_PORTALS, WATCH_SIGNAL, WATCH_OPUS_REACH, WATCH_FLYER_HEALTH, WATCH_SPRAYER_HEALTH, WATCH_SPRAY_FLIGHT, WATCH_SPRAY_SPLASH, WATCH_SWING_TICKS, WATCH_TOWER_BUILDING, WATCH_TOWER_CHAIRS, WATCH_TOWER_ROOM, WATCH_TREES, WATCH_TREE_FALL_TICKS, WATCH_TREE_HITS, WATCH_VENDORS, WATCH_WALL_TOWER_HEALTH, WATCH_WALL_TOWER_PLATFORM, watchGround, watchIchorLandings, watchRaidWall, watchPigeonPose, watchRecruitPose, watchTowerTarget } from './watch.js';
 import { drawVendorPortraitImage } from './vendor-portraits.js';
 
@@ -102,7 +102,25 @@ function drawWatchPortalVines(ctx, watch, left) {
   }
 }
 
-function drawPortalTreeVines(ctx, crown, seed) {
+function portalCanopyVineY(crown, x, { height, wave, phase }, seed) {
+  return crown + height + Math.round(wave * Math.sin(x / 6 + phase + (seed % 7) / 8));
+}
+
+function drawPortalTreeClump(ctx, x, y, radius, beatTick) {
+  const swell = Math.round(2 * triHeartbeatSwell(beatTick));
+  const width = radius + swell;
+  const height = radius - 1 + swell;
+  const center = y - swell;
+  sceneOval(ctx, '#713455', x, y + 1, radius + 2, radius - 1);
+  sceneOval(ctx, '#963f71', x, center, width, height);
+  sceneOval(ctx, '#ca6099', x - 1, center - 1, width - 1, height - 1);
+  sceneOval(ctx, '#ac4f83', x + radius - 1, y + 1, 2 + swell, 2);
+  watchRect(ctx, '#e494ba', x - 2, center - height + 2, radius - 1, 1);
+  watchRect(ctx, '#d679ac', x - 3, center - 1, 1, 2);
+  watchRect(ctx, '#e18bb7', x + radius - 1, y, 2, 1);
+}
+
+function drawPortalTreeVines(ctx, crown, seed, tick) {
   for (let turn = crown + 25; turn <= -5; turn += 8) {
     for (let x = -4; x <= 3; x++) {
       const y = turn + Math.floor((x + 4) / 2);
@@ -114,9 +132,10 @@ function drawPortalTreeVines(ctx, crown, seed) {
     watchRect(ctx, '#df89b4', 4, turn + 5, 2, 1);
   }
 
-  for (const { left, right, height, wave, phase } of PORTAL_CANOPY_VINES) {
+  for (const vine of PORTAL_CANOPY_VINES) {
+    const { left, right, phase } = vine;
     for (let x = left; x <= right; x++) {
-      const y = crown + height + Math.round(wave * Math.sin(x / 6 + phase + (seed % 7) / 8));
+      const y = portalCanopyVineY(crown, x, vine, seed);
       watchRect(ctx, '#803b61', x, y, 2, 2);
       watchRect(ctx, '#bc5f92', x, y, 1, 1);
       if ((x - left + phase) % 7 === 1) {
@@ -125,6 +144,15 @@ function drawPortalTreeVines(ctx, crown, seed) {
         watchRect(ctx, '#b75b90', x + 2, y + 3, 2, 2);
       }
     }
+  }
+
+  const beatTick = Math.floor(tick * 2 / 3) + seed;
+  const leftClump = -9 - seed % 5;
+  const rightClump = 10 + seed % 6;
+  drawPortalTreeClump(ctx, leftClump, portalCanopyVineY(crown, leftClump, PORTAL_CANOPY_VINES[1], seed), 4, beatTick);
+  drawPortalTreeClump(ctx, rightClump, portalCanopyVineY(crown, rightClump, PORTAL_CANOPY_VINES[2], seed), 5, beatTick + 11);
+  if (seed % 3 !== 0) {
+    drawPortalTreeClump(ctx, 3, crown + 44 + (seed % 2) * 8, 3, beatTick + 24);
   }
 }
 
@@ -181,7 +209,7 @@ function drawWatchBirch(ctx, tree, watch) {
     watchRect(ctx, '#777e6e', -reach, crown + 28 - reach, 2, 2);
   }
   drawWatchBirchCrown(ctx, x, crown);
-  if (PORTAL_VINE_TREES.has(x)) drawPortalTreeVines(ctx, crown, x);
+  if (PORTAL_VINE_TREES.has(x)) drawPortalTreeVines(ctx, crown, x, watch.tick);
   if (cut && !felled) {
     watchRect(ctx, '#5f413b', cut.direction > 0 ? -3 : 0, -5, cut.hits + 1, 2);
     watchRect(ctx, '#d6ad7a', cut.direction > 0 ? -3 : 1, -5, 2, 1);
