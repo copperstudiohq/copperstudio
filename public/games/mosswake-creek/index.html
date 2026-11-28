@@ -1530,6 +1530,15 @@ function inkDistantBirch(x, y, color, root, triColor) {
   if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) DISTANT_BIRCH[y * WIDTH + x] = rgb(...color);
 }
 
+const DISTANT_BIRCH_FOLIAGE = [[30, 48, 49], [35, 54, 53], [41, 61, 58], [48, 68, 63], [55, 76, 68]];
+const GREEN_BIRCH_FOLIAGE = [[30, 48, 44], [37, 58, 48], [46, 69, 54], [60, 81, 60], [74, 94, 69]];
+const OCHRE_BIRCH_FOLIAGE = [[44, 45, 39], [58, 53, 41], [75, 65, 45], [96, 77, 51], [113, 89, 53]];
+const ORANGE_BIRCH_FOLIAGE = [[57, 39, 32], [83, 52, 36], [116, 66, 41], [153, 87, 46], [187, 110, 54]];
+
+function isOrangeBirch(x) {
+  return pixelNoise(x, 97) < 0.33;
+}
+
 function drawBirch(x, ground, height, seed, near, copper, plot = ink) {
   const crown = ground - height;
   const lean = seed % 2 ? 1 : -1;
@@ -1552,11 +1561,10 @@ function drawBirch(x, ground, height, seed, near, copper, plot = ink) {
     }
   }
 
-  const foliage = near && copper
-    ? [[44, 45, 39], [58, 53, 41], [75, 65, 45], [96, 77, 51], [113, 89, 53]]
-    : near
-    ? [[30, 48, 44], [37, 58, 48], [46, 69, 54], [60, 81, 60], [74, 94, 69]]
-    : [[30, 48, 49], [35, 54, 53], [41, 61, 58], [48, 68, 63], [55, 76, 68]];
+  let foliage = DISTANT_BIRCH_FOLIAGE;
+  if (near) {
+    foliage = isOrangeBirch(x) ? ORANGE_BIRCH_FOLIAGE : copper ? OCHRE_BIRCH_FOLIAGE : GREEN_BIRCH_FOLIAGE;
+  }
   const triFoliage = near
     ? [rgb(73, 28, 65), rgb(102, 36, 85), rgb(135, 46, 105), rgb(161, 64, 127), rgb(184, 77, 143)]
     : [rgb(63, 35, 61), rgb(75, 40, 72), rgb(91, 44, 84), rgb(111, 50, 95), rgb(123, 55, 105)];
@@ -4706,6 +4714,7 @@ const BIRCH_LEAF_CLUSTERS = [
 ];
 const GREEN_BIRCH = ['#2a4035', '#3c5744', '#55704e', '#718957', '#93a96b'];
 const GOLD_BIRCH = ['#3e4534', '#565937', '#777347', '#9e8d52', '#c2a76a'];
+const ORANGE_BIRCH = ['#503526', '#75452c', '#a15a31', '#c67b40', '#e7a056'];
 const PORTAL_VINE_RADIUS = 275;
 const PORTAL_VINE_SPANS = WATCH_PORTALS.flatMap(({ x }) => {
   const trees = WATCH_TREES.filter((tree) => Math.abs(tree.x - x) <= PORTAL_VINE_RADIUS);
@@ -4849,8 +4858,8 @@ function drawPortalTreeVines(ctx, crown, seed, tick) {
 }
 
 function drawWatchBirchCrown(ctx, x, top) {
-  const colors = (x < WATCH_BRIDGE.left - 220 && x > CORE_MAP_OFFSET + 385)
-    || x > CORE_MAP_OFFSET + 1536 ? GOLD_BIRCH : GREEN_BIRCH;
+  const gold = (x < WATCH_BRIDGE.left - 220 && x > CORE_MAP_OFFSET + 385) || x > CORE_MAP_OFFSET + 1536;
+  const colors = isOrangeBirch(x) ? ORANGE_BIRCH : gold ? GOLD_BIRCH : GREEN_BIRCH;
   for (const [index, [cx, cy, rx, ry]] of BIRCH_LEAF_CLUSTERS.entries()) {
     const leafX = cx + Math.round((pixelNoise(x, index) - 0.5) * 6);
     const leafY = top + cy + Math.round((pixelNoise(x, index + 9) - 0.5) * 6);

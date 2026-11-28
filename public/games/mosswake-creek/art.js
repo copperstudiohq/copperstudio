@@ -109,6 +109,15 @@ function inkDistantBirch(x, y, color, root, triColor) {
   if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) DISTANT_BIRCH[y * WIDTH + x] = rgb(...color);
 }
 
+const DISTANT_BIRCH_FOLIAGE = [[30, 48, 49], [35, 54, 53], [41, 61, 58], [48, 68, 63], [55, 76, 68]];
+const GREEN_BIRCH_FOLIAGE = [[30, 48, 44], [37, 58, 48], [46, 69, 54], [60, 81, 60], [74, 94, 69]];
+const OCHRE_BIRCH_FOLIAGE = [[44, 45, 39], [58, 53, 41], [75, 65, 45], [96, 77, 51], [113, 89, 53]];
+const ORANGE_BIRCH_FOLIAGE = [[57, 39, 32], [83, 52, 36], [116, 66, 41], [153, 87, 46], [187, 110, 54]];
+
+export function isOrangeBirch(x) {
+  return pixelNoise(x, 97) < 0.33;
+}
+
 function drawBirch(x, ground, height, seed, near, copper, plot = ink) {
   const crown = ground - height;
   const lean = seed % 2 ? 1 : -1;
@@ -131,11 +140,10 @@ function drawBirch(x, ground, height, seed, near, copper, plot = ink) {
     }
   }
 
-  const foliage = near && copper
-    ? [[44, 45, 39], [58, 53, 41], [75, 65, 45], [96, 77, 51], [113, 89, 53]]
-    : near
-    ? [[30, 48, 44], [37, 58, 48], [46, 69, 54], [60, 81, 60], [74, 94, 69]]
-    : [[30, 48, 49], [35, 54, 53], [41, 61, 58], [48, 68, 63], [55, 76, 68]];
+  let foliage = DISTANT_BIRCH_FOLIAGE;
+  if (near) {
+    foliage = isOrangeBirch(x) ? ORANGE_BIRCH_FOLIAGE : copper ? OCHRE_BIRCH_FOLIAGE : GREEN_BIRCH_FOLIAGE;
+  }
   const triFoliage = near
     ? [rgb(73, 28, 65), rgb(102, 36, 85), rgb(135, 46, 105), rgb(161, 64, 127), rgb(184, 77, 143)]
     : [rgb(63, 35, 61), rgb(75, 40, 72), rgb(91, 44, 84), rgb(111, 50, 95), rgb(123, 55, 105)];

@@ -1,5 +1,5 @@
 import { CORE_MAP_OFFSET, HEIGHT, POND_LEVEL, VIEW_WIDTH, pixelNoise, quarryHeight } from './simulation.js';
-import { drawSceneSky, drawTriOpus, drawTriPortal, drawTriPortalAura, sceneGlow, sceneOval, triHeartbeatSwell } from './art.js';
+import { drawSceneSky, drawTriOpus, drawTriPortal, drawTriPortalAura, isOrangeBirch, sceneGlow, sceneOval, triHeartbeatSwell } from './art.js';
 import { WATCH_BOUNDS, WATCH_BRIDGE, WATCH_CAMPS, WATCH_COIN_TOSS_TICKS, WATCH_PIGEONS, WATCH_PORTALS, WATCH_SIGNAL, WATCH_OPUS_REACH, WATCH_FLYER_HEALTH, WATCH_SPRAYER_HEALTH, WATCH_SPRAY_FLIGHT, WATCH_SPRAY_SPLASH, WATCH_SWING_TICKS, WATCH_TOWER_BUILDING, WATCH_TOWER_CHAIRS, WATCH_TOWER_ROOM, WATCH_TREES, WATCH_TREE_FALL_TICKS, WATCH_TREE_HITS, WATCH_VENDORS, WATCH_WALL_TOWER_HEALTH, WATCH_WALL_TOWER_PLATFORM, watchGround, watchIchorLandings, watchRaidWall, watchPigeonPose, watchRecruitPose, watchTowerTarget } from './watch.js';
 import { drawVendorPortraitImage } from './vendor-portraits.js';
 
@@ -14,6 +14,7 @@ const BIRCH_LEAF_CLUSTERS = [
 ];
 const GREEN_BIRCH = ['#2a4035', '#3c5744', '#55704e', '#718957', '#93a96b'];
 const GOLD_BIRCH = ['#3e4534', '#565937', '#777347', '#9e8d52', '#c2a76a'];
+const ORANGE_BIRCH = ['#503526', '#75452c', '#a15a31', '#c67b40', '#e7a056'];
 const PORTAL_VINE_RADIUS = 275;
 const PORTAL_VINE_SPANS = WATCH_PORTALS.flatMap(({ x }) => {
   const trees = WATCH_TREES.filter((tree) => Math.abs(tree.x - x) <= PORTAL_VINE_RADIUS);
@@ -157,8 +158,8 @@ function drawPortalTreeVines(ctx, crown, seed, tick) {
 }
 
 function drawWatchBirchCrown(ctx, x, top) {
-  const colors = (x < WATCH_BRIDGE.left - 220 && x > CORE_MAP_OFFSET + 385)
-    || x > CORE_MAP_OFFSET + 1536 ? GOLD_BIRCH : GREEN_BIRCH;
+  const gold = (x < WATCH_BRIDGE.left - 220 && x > CORE_MAP_OFFSET + 385) || x > CORE_MAP_OFFSET + 1536;
+  const colors = isOrangeBirch(x) ? ORANGE_BIRCH : gold ? GOLD_BIRCH : GREEN_BIRCH;
   for (const [index, [cx, cy, rx, ry]] of BIRCH_LEAF_CLUSTERS.entries()) {
     const leafX = cx + Math.round((pixelNoise(x, index) - 0.5) * 6);
     const leafY = top + cy + Math.round((pixelNoise(x, index + 9) - 0.5) * 6);
