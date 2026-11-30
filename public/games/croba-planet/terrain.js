@@ -103,6 +103,9 @@ export function getIceDepth(floe) {
 export function getIceScale(floe, z) {
   const depth = getIceDepth(floe);
   if (z < -depth) return 0;
+  // The fixed basin apron is a shallow shelf above the old cave approaches.
+  // Its vertical sides share the same footprint as its closed visible slab.
+  if (floe.basinBorderJoin) return 1;
   const fraction = Math.max(0, Math.min(1, -z / depth));
   return fraction <= 0.5 ? 1 - fraction * 0.2 : 0.9 - (fraction - 0.5);
 }

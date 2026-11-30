@@ -74,6 +74,7 @@ import { IcebergTundraRenderer } from './iceberg-tundra.js';
 import { FrostHoundRenderer } from './frost-hound-renderer.js';
 import {TuskjawSharkRenderer} from './tuskjaw-shark-renderer.js';
 import {OceanHunterRenderer} from './ocean-hunter-renderer.js';
+import {RescueDroneRenderer} from './rescue-drone-renderer.js';
 import { ArcticGardenRenderer } from './arctic-garden-renderer.js';
 import { ARCTIC_GARDEN_REGIONS, getArcticGarden } from './arctic-gardens.js';
 import { LanternJellyfishRenderer } from './lantern-jellyfish.js';
@@ -779,6 +780,7 @@ export class Scene {
     this.redFish = new RedFishRenderer(world, quality);
     this.tuskjawSharks = new TuskjawSharkRenderer(world);
     this.oceanHunters = new OceanHunterRenderer(world);
+    this.rescueDrone = new RescueDroneRenderer(world);
     this.sulfurLizards=new SulfurLizardRenderer(world);
     this.sandWorms=new SandWormRenderer(world);
     this.caveWorms=new CaveSandWormRenderer(world,this.sandWorms.maps);
@@ -792,7 +794,7 @@ export class Scene {
       }
     });
     for (const name of ["woodlons", "treeStalkers", "penguins", "cliffwings", "penguinEggs", "penguinIslandNests", "hogwongs", "voidFish",
-      "frostHounds", "redFish", "tuskjawSharks", "oceanHunters", "sulfurLizards", "sandWorms", "caveWorms", "jellyfish", "fauna", "squids", "crabColony", "wildlifeBroods"]) this.scene.add(this[name].group);
+      "frostHounds", "redFish", "tuskjawSharks", "oceanHunters", "rescueDrone", "sulfurLizards", "sandWorms", "caveWorms", "jellyfish", "fauna", "squids", "crabColony", "wildlifeBroods"]) this.scene.add(this[name].group);
   }
 
   /** Device budgets cull distant creatures but never disable their animation.
@@ -1518,6 +1520,7 @@ export class Scene {
     this.crabVisibility ??= { cameraDirection: this.diveDirection, fogDensity: 0 };
     this.crabVisibility.fogDensity = this.scene.fog.density;
     this.updateCreatures(world, animation, dt);
+    this.rescueDrone?.update(world, animation, this.reducedMotion === true, this.camera);
     this.basinCaves?.update(this.camera.position);
     this.saltCave?.update(this.camera.position,animation,this.reducedMotion);
     this.worldBarnacles?.update(this.camera.position,animation,this.reducedMotion);
@@ -1849,7 +1852,7 @@ export class Scene {
     this.gravelPebbles?.dispose();this.gravelPebbles=null;
     this.spiresGrowth?.dispose();this.spiresGrowth=null;
     this.staticRenderDistance?.dispose();this.instanceRenderDistance?.dispose();
-    for (const name of ["cliffwings", "heldItems", "salvage", "playerBases", "driftIce", "worldRocks", "worldBarnacles", "spiresSubmarine", "saltCave", "caveWorms", "sandWorms", "sulfurLizards", "sulfuric", "crobanMango", "basinMerchCargo", "largeGlacierWreck", "copperCargo", "basinDetails", "woodlons", "basinCaves", "penguinIslandNests", "penguinEggs", "penguins", "hogwongs", "wildlifeBroods", "tundra", "redFish", "tuskjawSharks", "oceanHunters", "voidFish", "frostHounds", "arcticGardens", "jellyfish", "conceptSky", "forest", "treeStalkers", "seaweed", "plants", "underwaterFx", "crabColony", "fauna", "squids", "flora", "blizzard"]) {
+    for (const name of ["rescueDrone", "cliffwings", "heldItems", "salvage", "playerBases", "driftIce", "worldRocks", "worldBarnacles", "spiresSubmarine", "saltCave", "caveWorms", "sandWorms", "sulfurLizards", "sulfuric", "crobanMango", "basinMerchCargo", "largeGlacierWreck", "copperCargo", "basinDetails", "woodlons", "basinCaves", "penguinIslandNests", "penguinEggs", "penguins", "hogwongs", "wildlifeBroods", "tundra", "redFish", "tuskjawSharks", "oceanHunters", "voidFish", "frostHounds", "arcticGardens", "jellyfish", "conceptSky", "forest", "treeStalkers", "seaweed", "plants", "underwaterFx", "crabColony", "fauna", "squids", "flora", "blizzard"]) {
       const owner = this[name], group = owner?.group;
       owner?.dispose(); group?.removeFromParent(); this[name] = null;
     }

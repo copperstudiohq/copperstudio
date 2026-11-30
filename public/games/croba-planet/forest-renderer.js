@@ -3,6 +3,7 @@ import {applyMossSurface} from './moss-surface.js';
 import {createForestRockGeometry,applyRockWearNormals} from './weathered-rock-geometry.js';
 import { updateInstancedWindBounds } from "./render-visibility.js";
 import { getForestHeight } from "./forest-terrain.js";
+import {getForestGrowthHeight} from './forest-growth-support.js';
 import { WATER_LEVEL, WORLD_BOUNDS } from "./terrain.js";
 import {capRenderDistance} from './render-distance.js';
 
@@ -194,6 +195,7 @@ export function forestShoreGeometry(forest) {
   if (!mesh) return surface.geometry();
   const read = (index) => new THREE.Vector3().fromArray(mesh.positions, index * 3);
   for (let face = 0; face < mesh.indices.length; face += 3) {
+    if(face>=forest.borderJoin?.joinWallIndexStart&&face<forest.borderJoin.joinWallIndexStart+forest.borderJoin.joinWallIndexCount)continue;
     const triangle = mesh.indices.slice(face, face + 3).map(read), crossings = [];
     for (let edge = 0; edge < 3; edge++) {
       const a = triangle[edge], b = triangle[(edge + 1) % 3];
@@ -527,7 +529,7 @@ export class ForestRenderer {
         for (let buttress = 0; buttress < 6; buttress++) {
           const theta = angle + buttress * TAU / 6;
           const x = tree.x + Math.cos(theta) * tree.radius * 0.48, y = tree.y + Math.sin(theta) * tree.radius * 0.48;
-          const floor = getForestHeight(this.forest, x, y);
+          const floor = getForestGrowthHeight(this.forest,tree,x,y);
           if (!Number.isFinite(floor)) continue;
           bark.cylinder(root.clone().addScaledVector(UP, 0.38), new THREE.Vector3(x / SCALE, (floor + 1) / SCALE, y / SCALE),
             trunkRadius * 0.66, 0.025, 0xc6b3bd, 5);
@@ -554,7 +556,7 @@ export class ForestRenderer {
         foliage.computeBoundingSphere(); foliage.boundingSphere.radius += 0.5;
         foliage.frustumCulled = true;
       }
-      this.chunks.push({ group, high, low, center, radius, matrices, anchors, colors });
+      this.chunks.push({ group, high, low, center, radius, matrices, anchors, colors,supplementary:trees.map(tree=>tree.kind==='border-fill') });
     }
   }
 
@@ -709,6 +711,7 @@ export class ForestRenderer {
     // conservative root margin prevents a newly nearby tree disappearing
     // before the next pack, without extending visibility by an entire grove.
     const rootCullRange=range+1.5;
+    const supplementaryRange=capRenderDistance(quality,this.mobile?90:120)+1.5;
     // Keep one close grove's individual needles on every device. Beyond that,
     // branch silhouettes retain the prepared trees without drawing dense needles and
     // detailed bark across the entire biome each frame.
@@ -724,7 +727,10 @@ export class ForestRenderer {
       chunk.high.visible = !cameraPosition || chunk === nearestGrove && distance < detailRange;
       chunk.low.visible = !chunk.high.visible;
       if (visible && !near) for (let index = 0; index < chunk.matrices.length; index++) {
-        if(cameraPosition&&chunk.anchors[index].distanceToSquared(cameraPosition)>rootCullRange**2)continue;
+        if(cameraPosition){
+          const distanceSquared=chunk.anchors[index].distanceToSquared(cameraPosition);
+          if(distanceSquared>rootCullRange**2||chunk.supplementary[index]&&distanceSquared>supplementaryRange**2)continue;
+        }
         this.distantTrees.setMatrixAt(distant, chunk.matrices[index]);
         this.distantTrees.setColorAt(distant, chunk.colors[index]); distant++;
       }

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101c1b">
+  <meta name="description" content="Side-view 2D Worm Mode in Rain Arena of Copper. Dig destructible earth, eat robots and scenery to heal, and face tanks, bombers and every copper boss.">
+  <title>2D Worm Mode · Rain Arena of Copper</title>
+  <link rel="stylesheet" href="./worm-mode.css">
+</head>
+<body data-state="ready">
+  <canvas id="worm-canvas" tabindex="0" aria-label="Side-view 2D Worm Mode battlefield. Burrow and breach with WASD or arrow keys, or hold and drag the battlefield to steer. Your head breaks enemies, trees, rocks and ground, leaving tunnels and craters. Eat enemies and scenery to heal. Hold Space or Shift to boost. Escape or P pauses."></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <header class="masthead">
+    <a class="brand" href="./?menu=mode" aria-label="Return to Rain Arena of Copper modes"><span class="brand-mark" aria-hidden="true">△</span><span>RAIN ARENA <em>OF COPPER</em></span></a>
+    <div class="mode-tag"><span class="live-dot" aria-hidden="true"></span>2D WORM MODE · SIDE VIEW</div>
+    <button id="worm-pause" class="small-button" hidden aria-label="Pause Worm Mode">PAUSE <kbd>ESC</kbd></button>
+  </header>
+  <section id="worm-hud" class="hud" hidden aria-label="Worm survival status">
+    <div class="integrity">
+      <div class="meter-caption"><span>HULL INTEGRITY</span><strong id="worm-health-label">100 / 100</strong></div>
+      <meter id="worm-health" min="0" max="100" value="100" aria-label="Worm health"></meter>
+      <div class="energy-line"><span>BURROW BOOST</span><meter id="worm-energy" min="0" max="100" value="100" aria-label="Boost energy"></meter></div>
+    </div>
+    <div class="run-stats">
+      <div><span>WAVE</span><strong id="worm-wave">01</strong></div>
+      <div><span>SCORE</span><strong id="worm-score">000000</strong></div>
+      <div><span>SURVIVED</span><strong id="worm-time">00:00</strong></div>
+    </div>
+    <p id="worm-status" role="status" aria-live="polite">ROBOTS INBOUND</p>
+    <p id="worm-upgrade-next" class="upgrade-countdown">UPGRADE IN 30s</p>
+    <p id="worm-mini-count" class="mini-count" hidden>LITTLE WORMS 0 / 10</p>
+  </section>
+  <aside id="worm-boss-hud" class="worm-boss-hud" hidden aria-label="Copper boss integrity">
+    <span id="worm-boss-name">COPPER BOSS</span><strong id="worm-boss-health">100%</strong>
+    <meter id="worm-boss-meter" min="0" max="100" value="100" aria-label="Boss integrity"></meter>
+  </aside>
+  <main id="worm-overlay" class="overlay">
+    <section id="worm-ready" class="intro-panel" aria-labelledby="worm-title">
+      <div id="worm-menu-tabs" class="menu-tabs" role="tablist" aria-label="Worm Mode menu">
+        <button id="worm-tab-play" type="button" role="tab" aria-selected="true" aria-controls="worm-panel-play" tabindex="0">PLAY</button>
+        <button id="worm-tab-customize" type="button" role="tab" aria-selected="false" aria-controls="worm-panel-customize" tabindex="-1">CUSTOMIZE</button>
+        <button id="worm-tab-custom" type="button" role="tab" aria-selected="false" aria-controls="worm-panel-custom" tabindex="-1">CUSTOM WAVES</button>
+      </div>
+      <div id="worm-panel-play" class="ready-play-panel" role="tabpanel" aria-labelledby="worm-tab-play">
+      <div class="intro-copy">
+        <span class="eyebrow"><span></span>THE COPPER WILDS / ENDLESS SURVIVAL</span>
+        <h1 id="worm-title">BECOME<br>THE <em>WORM.</em></h1>
+        <p class="intro-description">Burrow below. Burst out above.<br>An army that keeps coming.</p>
+        <p class="intro-detail">Steer upward to burst out of the earth. Boost to leap higher and reach bombers.</p>
+        <p class="surface-note"><strong class="growth-note">Destroy enemies to grow your worm.</strong> Eat enemies, trees and rocks to repair your hull. Dig tunnels and craters that recover after 10 seconds. Enemies stay on the surface.</p>
+        <p class="look-note">Choose your worm form, hat and trail in <button id="worm-customize-link" type="button" class="text-button">Customize</button>.</p>
+        <div class="difficulty-choice">
+          <label for="worm-difficulty">DIFFICULTY</label>
+          <select id="worm-difficulty" aria-describedby="worm-difficulty-help"><option value="survival">Survival</option><option value="easy">Easy — bosses only</option><option value="custom">Custom — five waves</option></select>
+          <p id="worm-difficulty-help">Survive enemy waves and earn an upgrade every 30 seconds.</p>
+          <button id="worm-custom-open" type="button" class="text-button" hidden>Edit your five waves</button>
+        </div>
+        <button id="worm-start" class="primary-button">START SURVIVING <span aria-hidden="true">▸</span></button>
+        <a class="return-link" href="./?menu=mode">BACK TO MODES</a>
+      </div>
+      <div class="briefing">
+        <span class="eyebrow">LEARN THE HUNT</span>
+        <dl class="control-list">
+          <div><dt><kbd>W A S D</kbd><span>or arrows</span></dt><dd>BURROW &amp; BREACH</dd></div>
+          <div><dt><kbd>SPACE</kbd><span>or Shift</span></dt><dd>BOOST YOUR WORM</dd></div>
+          <div><dt><span class="contact-symbol" aria-hidden="true">✦</span></dt><dd>BREAK ON CONTACT</dd></div>
+        </dl>
+        <p class="touch-note">On touch screens, hold and drag above or below the surface to steer. Hold BOOST with another finger.</p>
+        <div id="worm-survival-briefing">
+        <div class="escalation" aria-label="Enemy escalation">
+          <div><strong>01</strong><span>ROBOT WAVES</span></div>
+          <div><strong>05</strong><span>TANKS ARRIVE</span></div>
+          <div><strong>08</strong><span>BOMBING RUNS</span></div>
+        </div>
+        <p class="survival-note">Choose an upgrade every 30 seconds you survive. The hunt pauses while you choose.</p>
+        <p class="survival-note">The Mini Worm upgrade adds one helper each time, up to 10. Prepare its look in Customize before the hunt.</p>
+        <p class="survival-note">Copper bosses join the hunt from wave 3. All eight mechanical bosses can appear.<br>No final wave.</p>
+        </div>
+        <p id="worm-easy-briefing" class="survival-note" hidden>Start on boss wave 3. Beat each wave to skip to the next boss battle. Dig through fresh ground to heal and repair your worm.</p>
+        <p id="worm-custom-briefing" class="survival-note" hidden>Choose the enemies in each of five waves and your starting upgrades. Clear all five to win. Your chosen enemies spawn without extra minions or timed upgrade choices.</p>
+        <p id="worm-record" class="record" hidden></p>
+      </div>
+      </div>
+      <div id="worm-panel-customize" class="customize-panel" role="tabpanel" aria-labelledby="worm-tab-customize" hidden>
+        <div class="customize-controls">
+          <div id="worm-customize-main">
+            <span class="eyebrow">MAKE IT YOUR WORM</span>
+            <h2>YOUR <em>LOOK.</em></h2>
+            <div class="skin-choice"><label for="worm-skin">WORM FORM</label><div><span id="worm-skin-preview" class="skin-preview" aria-hidden="true"></span><select id="worm-skin" aria-describedby="worm-skin-help"></select></div><p id="worm-skin-help">Choose a different worm form.</p></div>
+            <div class="customize-fields">
+              <label for="worm-hat">HAT<select id="worm-hat"></select></label>
+              <label for="worm-trail">TRAIL<select id="worm-trail"></select></label>
+              <label id="worm-trail-symbol-field" for="worm-trail-symbol" hidden>CUSTOM TRAIL SYMBOL<input id="worm-trail-symbol" type="text" maxlength="8" autocomplete="off" spellcheck="false" aria-describedby="worm-trail-symbol-help"><span id="worm-trail-symbol-help">Up to 8 characters. Try a letter, heart or star.</span></label>
+            </div>
+            <button id="worm-mini-open" type="button" class="secondary-button" aria-controls="worm-customize-mini" aria-expanded="false">Customize little worm</button>
+          </div>
+          <div id="worm-customize-mini" hidden>
+            <button id="worm-mini-back" type="button" class="text-button">Back to your worm</button>
+            <span class="eyebrow">PREPARE YOUR LITTLE HELPER</span>
+            <h2>LITTLE <em>WORM.</em></h2>
+            <p id="worm-mini-description" class="customize-note">This is a preview. Choose the Mini Worm survival upgrade to add one helper, up to 10.</p>
+            <div class="customize-fields">
+              <label for="worm-mini-skin">WORM FORM<select id="worm-mini-skin"></select></label>
+              <label for="worm-mini-hat">HAT<select id="worm-mini-hat"></select></label>
+              <label for="worm-mini-trail">TRAIL<select id="worm-mini-trail"></select></label>
+              <label id="worm-mini-trail-symbol-field" for="worm-mini-trail-symbol" hidden>CUSTOM TRAIL SYMBOL<input id="worm-mini-trail-symbol" type="text" maxlength="8" autocomplete="off" spellcheck="false" aria-describedby="worm-mini-trail-symbol-help"><span id="worm-mini-trail-symbol-help">Up to 8 characters. Try a letter, heart or star.</span></label>
+            </div>
+          </div>
+          <p class="customize-note">Your choices save on this device and stay with you for the next run.</p>
+          <button id="worm-customize-play" type="button" class="primary-button">BACK TO PLAY</button>
+        </div>
+        <div class="customize-preview-shell">
+          <span id="worm-preview-title" class="eyebrow">YOUR WORM / LIVE PREVIEW</span>
+          <div id="worm-customize-preview" class="customize-preview" aria-label="Live preview of your customized worm"></div>
+          <p id="worm-preview-note" class="customize-note">Hats and trails change your look. Your worm keeps its normal abilities.</p>
+        </div>
+      </div>
+      <div id="worm-panel-custom" class="custom-waves-panel" role="tabpanel" aria-labelledby="worm-tab-custom" hidden>
+        <div class="custom-heading"><span class="eyebrow">BUILD YOUR OWN FIVE-WAVE HUNT</span><h2>CUSTOM <em>WAVES.</em></h2><p>Pick each enemy and your starting upgrade levels. Every wave needs 1–200 enemies; each enemy count can be 0–99.</p></div>
+        <div class="custom-save-controls">
+          <label for="worm-custom-name">SET NAME<input id="worm-custom-name" type="text" maxlength="40" autocomplete="off" value="My five waves"></label>
+          <label for="worm-custom-saved">SAVED ON THIS DEVICE<select id="worm-custom-saved"></select></label>
+          <div class="custom-save-actions"><button id="worm-custom-save" type="button" class="secondary-button">Save set</button><button id="worm-custom-load" type="button" class="secondary-button">Load set</button><button id="worm-custom-delete" type="button" class="secondary-button">Delete set</button></div>
+        </div>
+        <div class="custom-editor-grid">
+          <section aria-labelledby="worm-custom-enemy-title"><h3 id="worm-custom-enemy-title">ENEMIES</h3><div id="worm-custom-wave-tabs" class="custom-wave-tabs" role="tablist" aria-label="Edit one of five custom waves"></div><div id="worm-custom-wave-panel" role="tabpanel"><p id="worm-custom-wave-total" class="custom-total"></p><div id="worm-custom-enemies" class="custom-number-grid"></div></div></section>
+          <section aria-labelledby="worm-custom-upgrade-title"><h3 id="worm-custom-upgrade-title">STARTING UPGRADES</h3><p class="custom-editor-help">Choose how many levels of each upgrade to start with. No timed upgrade choices appear during this run.</p><p id="worm-custom-upgrade-total" class="custom-total"></p><div id="worm-custom-upgrades" class="custom-number-grid custom-upgrade-grid"></div></section>
+        </div>
+        <p id="worm-custom-status" class="custom-status" role="status" aria-live="polite" tabindex="-1">Sets save on this device. You can also play an unsaved draft.</p>
+        <button id="worm-custom-play" type="button" class="primary-button">PLAY YOUR FIVE WAVES</button>
+      </div>
+    </section>
+    <section id="worm-upgrade" class="upgrade-panel" hidden role="dialog" aria-modal="true" aria-labelledby="worm-upgrade-title" aria-describedby="worm-upgrade-description">
+      <span class="eyebrow">SURVIVAL REWARD / TIME PAUSED</span><h2 id="worm-upgrade-title">BUILD A <em>STRONGER WORM.</em></h2>
+      <p id="worm-upgrade-description">Choose one upgrade to continue the hunt. Use the buttons or press 1, 2 or 3.</p>
+      <div id="worm-upgrade-options" class="worm-upgrade-options"></div>
+    </section>
+    <section id="worm-paused" class="dialog-panel" hidden aria-labelledby="worm-paused-title">
+      <span class="eyebrow">THE HUNT CAN WAIT</span><h2 id="worm-paused-title">HUNT <em>PAUSED.</em></h2>
+      <p>Your worm and the battlefield are frozen. Resume when you are ready.</p>
+      <button id="worm-resume" class="primary-button">BACK TO THE HUNT</button>
+      <button id="worm-custom-edit-paused" class="secondary-button" hidden>Edit waves</button>
+      <a class="return-link" href="./?menu=mode">BACK TO MODES</a>
+    </section>
+    <section id="worm-dead" class="dialog-panel" hidden aria-labelledby="worm-dead-title">
+      <span class="eyebrow">THE COPPER FALLS SILENT</span><h2 id="worm-dead-title">HULL <em>BREACHED.</em></h2>
+      <p id="worm-result">The next worm is waiting.</p>
+      <div class="result-stats"><span>WAVE <strong id="worm-result-wave">01</strong></span><span>SCORE <strong id="worm-result-score">0</strong></span></div>
+      <button id="worm-retry" class="primary-button">BUILD ANOTHER WORM</button>
+      <button id="worm-custom-edit-dead" class="secondary-button" hidden>Edit waves</button>
+      <a class="return-link" href="./?menu=mode">BACK TO MODES</a>
+    </section>
+    <section id="worm-complete" class="dialog-panel" hidden aria-labelledby="worm-complete-title">
+      <span class="eyebrow">YOUR CUSTOM HUNT IS COMPLETE</span><h2 id="worm-complete-title">FIVE WAVES <em>CLEARED.</em></h2>
+      <p id="worm-complete-result">You defeated every enemy in your five waves.</p>
+      <button id="worm-custom-retry" class="primary-button">RETRY YOUR FIVE WAVES</button>
+      <button id="worm-custom-edit-complete" class="secondary-button">Edit waves</button>
+      <a class="return-link" href="./?menu=mode">BACK TO MODES</a>
+    </section>
+    <section id="worm-error" class="dialog-panel" hidden role="alert" aria-labelledby="worm-error-title">
+      <span class="eyebrow">A MACHINE NEEDS ATTENTION</span><h2 id="worm-error-title">COULD NOT <em>START.</em></h2>
+      <p id="worm-error-message">Worm Mode could not load. Reload the page to try again.</p>
+      <button id="worm-reload" class="primary-button">RELOAD WORM MODE</button>
+      <a class="return-link" href="./?menu=mode">BACK TO MODES</a>
+    </section>
+  </main>
+  <div id="worm-play-controls" class="play-controls" hidden>
+    <p class="desktop-help"><kbd>WASD</kbd> BURROW &amp; BREACH <span>·</span> <kbd>SPACE</kbd> BOOST <span>·</span> BREAK ON CONTACT</p>
+    <p class="mobile-help">DRAG ABOVE OR BELOW THE SURFACE</p>
+    <button id="worm-boost" class="boost-button" aria-label="Hold to boost your worm" aria-pressed="false"><span aria-hidden="true">ϟ</span>BOOST</button>
+  </div>
+  <script type="module" src="./worm-mode.js"></script>
+</body>
+</html>

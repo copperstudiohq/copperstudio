@@ -10,6 +10,7 @@ import {CRASH_IMPACT_DATA} from './crash-impact-data.js';
 import {STARTER_WRECK_SITE} from './wreck-roof-cargo.js';
 import { PREPARED_HOGWONGS } from './hogwong-data.js';
 import { PREPARED_TUNDRA_EXPANSION } from './tundra-expansion-data.js';
+import { PREPARED_BASIN_BORDER_JOIN } from './basin-border-data.js';
 /** Croba's prepared fixed level. Edit the placement data below to change the map.
  * Loading or resetting only clones this authored snapshot; no geography, flora,
  * wildlife, or initial physics state is generated at runtime by this module.
@@ -3762,7 +3763,8 @@ const PREPARED_WORLD = {
       "iceStyle": "wind-shelf",
       "iceTerrainVersion": 1
     },
-    ...PREPARED_TUNDRA_EXPANSION
+    ...PREPARED_TUNDRA_EXPANSION,
+    PREPARED_BASIN_BORDER_JOIN
   ],
   "submergedIce": [
     {

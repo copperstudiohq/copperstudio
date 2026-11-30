@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Underwater · Croba Planet</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#071e2d;color:#ebf5f8;font:16px system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh}header,footer{position:fixed;z-index:2;left:0;right:0;padding:20px 24px}header{top:0;background:linear-gradient(#061523ed,transparent)}footer{bottom:0;background:linear-gradient(transparent,#061523e8);pointer-events:none}h1{font-size:24px;margin:0 0 8px}p{margin:5px 0;color:#b8d0da}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}button,a{font:inherit;border:1px solid #7b9ba8;color:#e9f5f9;background:#102d3fdf;padding:10px 14px;border-radius:8px;text-decoration:none;cursor:pointer}button:focus-visible,a:focus-visible{outline:2px solid #f5c28b;outline-offset:3px}#error{color:#ffb7a7}@media(max-width:600px){header,footer{padding:14px}h1{font-size:21px}button,a{padding:9px 11px;font-size:14px}}</style></head>
-<body><header><h1>CROBA PLANET · World details</h1><p id="view-name">Preparing the seabed…</p><div class="controls"><button id="next">Next viewpoint</button><button id="animate" aria-pressed="false">Animate</button><button id="climb" hidden>Try climbing</button><a href="./">Play Croba</a></div></header><canvas id="world" aria-label="Actual terrain and moss in Croba Planet"></canvas><footer><p id="status" role="status">Loading underwater surfaces…</p><p>Actual game terrain and materials. Starts paused; animation pauses when hidden.</p><p id="error" role="alert"></p></footer>
+<body><header><h1>CROBA PLANET · World details</h1><p id="view-name">Preparing the seabed…</p><div class="controls"><button id="next">Next viewpoint</button><button id="animate" aria-pressed="false">Animate</button><button id="climb" hidden>Try climbing</button><button id="rescue-replay" hidden>Play rescue scene</button><a href="./">Play Croba</a></div></header><canvas id="world" aria-label="Actual terrain and moss in Croba Planet"></canvas><footer><p id="status" role="status">Loading underwater surfaces…</p><p>Actual game terrain and materials. Starts paused; animation pauses when hidden.</p><p id="error" role="alert"></p></footer>
 <script type="module">
 import {Scene} from './scene.js';
 import {createWorld,updateWorld,SURFACE_FEET} from './world.js';
@@ -13,6 +13,9 @@ import {PREPARED_SPIRES_MARINE_GROWTH} from './prepared-spires-marine-growth-dat
 import {getForestHeight} from './forest-terrain.js';
 import {getSulfuricGround} from './sulfuric-biome.js';
 import {initializeOceanHunters,updateOceanHunters} from './ocean-hunter.js';
+import {sampleRescueDroneDock} from './rescue-drone-docking.js';
+import {RESCUE_DRONE_DOCK_SECONDS} from './rescue-drone-renderer.js';
+import {highestIceAt,getIceSurfaceHeight} from './ice-surface.js';
 const moss=PREPARED_SPIRES_MARINE_GROWTH.find(site=>site.id==='submarine-moss-1626');
 const route=getOrangeCliffRoutes().find(route=>route.region==='main')??getOrangeCliffRoutes()[0];
 const cliffViews=[];
@@ -54,6 +57,13 @@ const views=[
   {id:'moss',name:'Crobon moss · flooded submarine',...SPIRES_SUBMARINE_PREVIEWS.find(view=>view.id==='submarine-inside').player,target:moss},
   {id:'moss-close',name:'Crobon moss · surface close-up',x:13977.88896743281,y:-6078.943357026731,z:-3597.4680546919813,target:moss},
   {id:'forest',name:'Violet Spruce Forest · mossy rock',x:3551.421,y:1643.92,forest:true,target:{x:3551.421,y:1698.92,z:146.8}},
+  {id:'forest-border',name:'Violet Spruce Forest · connected woodland and rim trees',x:8100,y:4200,z:420,surface:true,target:{x:9186,y:4195,z:400}},
+  {id:'forest-border-south',name:'Violet Spruce Forest · southern woodland and rim trees',x:4800,y:5525,z:420,surface:true,target:{x:4705,y:6490,z:440}},
+  {id:'forest-rim',name:'Violet Spruce Forest · spruce on the stone crown',x:8736,y:3945,z:487,surface:true,target:{x:9186,y:4195,z:410}},
+  {id:'basin-border',name:'Icy Basin · snow meeting the western ice wall',x:-6230,y:-9300,basin:true,target:{x:-6780,y:-9430,z:145}},
+  {id:'basin-border-north',name:'Icy Basin · connected northern snowfield',x:-3400,y:-11600,basin:true,target:{x:-3500,y:-12140,z:175}},
+  {id:'rescue-drone',name:'Tether Drone · DNA recovery and regrowth',rescue:true},
+  {id:'rescue-dock',name:'Tether Drone · parked on your spaceship roof',dock:true},
 ];
 let scene,world,time=0,frame=0,last=0,animating=false,hike=null,hikeMessage='';
 const requestedView=new URLSearchParams(location.search).get('view');
@@ -62,16 +72,41 @@ const status=document.querySelector('#status'),button=document.querySelector('#a
 function draw(dt=0){
   scene.draw(world,time,dt,false);
   const depth=(WATER_LEVEL-world.player.z-EYE_HEIGHT)/25;
-  status.textContent=hikeMessage||`${depth>0?depth.toFixed(1)+' m deep':'Above water'} · ${animating?'Live movement':'Paused preview'}`;
+  const rescueAge=world.rescueRecovery?world.elapsed-world.rescueRecovery.startTime:null;
+  status.textContent=views[index].dock?'Parked on the ship roof · Tether stowed':views[index].rescue?`Trace DNA recovered · Body regrown · ${rescueAge>=RESCUE_DRONE_DOCK_SECONDS?'Parked on the ship roof':rescueAge>=5.7?'Returning to the ship roof':animating?'Drone checking your new body':'Paused scene'}`:
+    hikeMessage||`${depth>0?depth.toFixed(1)+' m deep':'Above water'} · ${animating?'Live movement':'Paused preview'}`;
   // Read-only diagnostics allow native browser QA without injected app actions.
   status.dataset.render=JSON.stringify({time:scene.clock,calls:scene.renderer.info.render.calls,triangles:scene.renderer.info.render.triangles,
     surfaces:'original sand and stone',fog:scene.scene.fog.density,lamp:scene.diveLight.intensity,
-    textures:scene.renderer.info.memory.textures,pixels:scene.renderer.domElement.width*scene.renderer.domElement.height});
+    textures:scene.renderer.info.memory.textures,pixels:scene.renderer.domElement.width*scene.renderer.domElement.height,rescueAge,droneVisible:scene.rescueDrone?.group.visible??false,dronePhase:scene.rescueDrone?.phase??null});
+}
+function prepareRescue(offset=0){
+  world=createWorld();
+  Object.assign(world.player,{x:5800,y:-2000,z:-600,swimming:true,underwater:true,oxygen:0});
+  updateWorld(world,{x:0,y:0},1/30);
+  if(!world.rescueRecovery)throw new Error('The recovery scene could not begin.');
+  time=world.elapsed+offset;world.elapsed=time;scene.resetView();scene.setLook(0,-.04);
+}
+function prepareDock(){
+  world=createWorld();time=world.elapsed;
+  const dock=sampleRescueDroneDock(world.ship);
+  if(!dock)throw new Error('The ship roof landing point is unavailable.');
+  const c=Math.cos(world.ship.yaw??0),s=Math.sin(world.ship.yaw??0);
+  const eye={x:dock.position.x+1.9*c+2.3*s,y:dock.position.y+1.05,z:dock.position.z-1.9*s+2.3*c};
+  Object.assign(world.player,{x:eye.x*25,y:eye.z*25,z:eye.y*25-EYE_HEIGHT,swimming:false,underwater:false});
+  const dx=dock.position.x-eye.x,dz=dock.position.z-eye.z;
+  scene.resetView();scene.setLook(Math.atan2(dx,-dz),Math.atan2(dock.position.y-eye.y,Math.hypot(dx,dz)));
 }
 function viewpoint(){
   hike=null;hikeMessage='';
-  const v=views[index],surface=v.forest||v.cliff||v.surface||v.sulfur;
-  Object.assign(world.player,{x:v.x,y:v.y,z:v.forest?getForestHeight(world,v.x,v.y):v.sulfur?getSulfuricGround(v.x,v.y)+v.lift:v.z??getSeabedHeight(v.x,v.y)+v.lift,swimming:!surface,underwater:!surface});
+  const v=views[index],surface=v.forest||v.cliff||v.surface||v.sulfur||v.basin;
+  document.querySelector('#rescue-replay').hidden=!v.rescue;
+  if(v.dock){prepareDock();document.querySelector('#view-name').textContent=v.name;document.querySelector('#climb').hidden=true;draw();return;}
+  if(v.rescue){prepareRescue(2.5);document.querySelector('#view-name').textContent=v.name;document.querySelector('#climb').hidden=true;draw();return;}
+  world.rescueRecovery=null;
+  const basinIce=v.basin?highestIceAt(world.platforms,v.x,v.y):null;
+  if(v.basin&&!basinIce)throw new Error('The basin border viewpoint needs supported snow.');
+  Object.assign(world.player,{x:v.x,y:v.y,z:v.forest?getForestHeight(world,v.x,v.y):v.sulfur?getSulfuricGround(v.x,v.y)+v.lift:v.basin?getIceSurfaceHeight(basinIce,v.x,v.y):v.z??getSeabedHeight(v.x,v.y)+v.lift,swimming:!surface,underwater:!surface});
   if(v.hunter){
     initializeOceanHunters(world,{random:()=>0});updateOceanHunters(world,1/30);
     const animal=world.oceanHunters[0];
@@ -99,7 +134,8 @@ function stepHike(){
   hikeMessage=`Climbing · ${(Math.max(0,player.z-route.foot.z)/25).toFixed(1)} m above the first ledge`;
   if(hike.blocked>90||hike.ticks>1800){hike=null;hikeMessage='Climb paused · the next ledge could not be reached';stop();}
 }
-function loop(now){if(!animating||document.hidden)return;if(now-last>=1000/15){last=now;time+=1/15;stepHike();stepHike();world.elapsed=time;draw(1/15);}if(animating)frame=requestAnimationFrame(loop);}
+function loop(now){if(!animating||document.hidden)return;if(now-last>=1000/15){last=now;time+=1/15;stepHike();stepHike();world.elapsed=time;draw(1/15);if(views[index].rescue&&time-world.rescueRecovery.startTime>=RESCUE_DRONE_DOCK_SECONDS+.2)stop();}if(animating)frame=requestAnimationFrame(loop);}
+document.querySelector('#rescue-replay').onclick=()=>{stop();prepareRescue();draw();button.onclick();};
 document.querySelector('#next').onclick=()=>{index=(index+1)%views.length;viewpoint();};
 button.onclick=()=>{if(animating){stop();return;}animating=true;button.textContent='Pause';button.setAttribute('aria-pressed','true');last=0;frame=requestAnimationFrame(loop);};
 document.querySelector('#climb').onclick=()=>{

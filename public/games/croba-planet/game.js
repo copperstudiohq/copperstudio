@@ -234,11 +234,11 @@ try {
       element('encounter-tag').textContent='SULFURIC LAND · 100 m HUNTER';
       element('encounter-title').textContent=eating?'SWALLOWED':'CAUGHT';
       element('encounter-subtitle').textContent='Crobonic Artic Sulfur Worm';
-      element('encounter-copy').textContent=eating?'The mouth plates close. Your rescue tether is returning you to the wreck.':'Its four armor plates open as you are drawn toward the mouth.';
+      element('encounter-copy').textContent=eating?'The mouth plates close. Your Tether Drone is recovering trace DNA to regrow you at the wreck.':'Its four armor plates open as you are drawn toward the mouth.';
       element('encounter-iris').style.setProperty('--iris-open',`${eating?80*(1-progress):94}%`);
       overlay.style.setProperty('--feeding-darkness',String(encounter.darkness??0));
       const phase=`worm:${encounter.phase}`;
-      if(visible&&phase!==lastEncounterPhase){element('encounter-announcement').textContent=eating?'Swallowed by the Crobonic Artic Sulfur Worm. Your view fades before the rescue tether returns you to the wreck.':'Caught by the Crobonic Artic Sulfur Worm. It draws you toward its open mouth.';lastEncounterPhase=phase;}
+      if(visible&&phase!==lastEncounterPhase){element('encounter-announcement').textContent=eating?'Swallowed by the Crobonic Artic Sulfur Worm. Your view fades before the Tether Drone regrows you at the wreck.':'Caught by the Crobonic Artic Sulfur Worm. It draws you toward its open mouth.';lastEncounterPhase=phase;}
       return;
     }
     const sharing=encounter.phase==="shared-bite",handoff=encounter.phase==="handoff";
@@ -253,11 +253,11 @@ try {
       ? "Artic Crobonic Squid"
       : observing ? "Held in front of its eye" : "Held by the adult Artic Crobonic Squid";
     element("encounter-copy").textContent = stalker ? feeding
-      ? "Its feeding tube reaches your helmet. Your rescue tether is returning you to the wreck."
+      ? "Its feeding tube reaches your helmet. Your Tether Drone is recovering trace DNA to regrow you at the wreck."
       : "Its twig claws lift you in front of its face."
       : sharing ? "The severed suit legs slide down rows of inward-pointing teeth." : handoff ? "The other adult takes over the feeding." : eating
-      ? "Your rescue tether is returning you to the wreck."
-      : centipede ? "One bite is fatal. Your rescue tether will return you to the wreck."
+      ? "Your Tether Drone is recovering trace DNA to regrow you at the wreck."
+      : centipede ? "One bite is fatal. Your Tether Drone will regrow you at the wreck."
       : heldInBeak ? "Held between the open jaws. The beak is about to close." : striking ? "Two hooked fangs thrust inward before its beak opens."
       : observing ? "Its pupil follows you while it studies your helmet." : "A claw-tipped tentacle of the adult has caught you.";
     const irisOpening = stalker ? feeding ? 70 * (1 - progress) : 86
@@ -269,11 +269,11 @@ try {
     const phase = `${stalker ? "tree-stalker" : centipede ? "centipede" : "squid"}:${encounter.phase}`;
     if (visible && phase !== lastEncounterPhase) {
       element("encounter-announcement").textContent = stalker
-        ? `${feeding ? "The Tree Stalker's feeding tube reaches your helmet. Your view fades to black." : "Caught by the Tree Stalker. It lifts you in front of its face."} Your rescue tether will return you to the wreck.`
+        ? `${feeding ? "The Tree Stalker's feeding tube reaches your helmet. Your view fades to black." : "Caught by the Tree Stalker. It lifts you in front of its face."} Your Tether Drone will regrow you at the wreck.`
         : centipede
-        ? `${eating ? "Eaten by the Ice Centipede." : "Fatal bite. The Ice Centipede caught you."} Your rescue tether will return you to the wreck.`
+        ? `${eating ? "Eaten by the Ice Centipede." : "Fatal bite. The Ice Centipede caught you."} Your Tether Drone will regrow you at the wreck.`
         : sharing ? "The first squid feeds while another adult moves closer." : handoff ? "A second adult takes over the feeding." : eating
-        ? "Eaten by an adult Artic Crobonic Squid. Your rescue tether will return you to the wreck."
+        ? "Eaten by an adult Artic Crobonic Squid. Your Tether Drone will regrow you at the wreck."
         : heldInBeak ? "You are held inside the open beak before it closes." : striking ? "The adult squid strikes with its two mandible fangs."
         : observing ? "The adult squid holds you before its eye and watches you." : "Tentacle grip. You are being lifted toward the adult squid’s eye.";
       lastEncounterPhase = phase;

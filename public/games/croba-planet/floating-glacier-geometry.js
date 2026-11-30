@@ -1,13 +1,41 @@
 import * as THREE from './vendor/three.module.js';
 import {getIceDepth} from './terrain.js';
+import {getIceSurface} from './ice-surface.js';
 import {createGlacierShellSections} from './glacier-shell-profile.js';
 import {islandIceStyle} from './island-ice-style.js';
 import {carveBasinIceGeometry} from './basin-cave-renderer.js';
+
+/** The concave basin shelf keeps its literal top triangulation underneath.
+ * A center fan would cut across its open-water side and bury cave approaches.
+ * Snow owns the upper cap; this ice draw closes the bottom and vertical rim. */
+function createBasinApronGeometry(floe){
+ const surface=getIceSurface(floe),p=surface.positions,positions=[],colors=[],edges=new Map();
+ const depth=getIceDepth(floe),pale=new THREE.Color(0xe4f0f3),dense=new THREE.Color(0x7bb6c9);
+ const point=(index,bottom=false)=>[(p[index*3]-floe.x)/25,bottom?-depth/25:p[index*3+2]/25,(p[index*3+1]-floe.y)/25];
+ const triangle=(a,b,c)=>{for(const v of [a,b,c]){positions.push(...v);const tint=v[1]<0?dense:pale;colors.push(tint.r,tint.g,tint.b);}};
+ for(let i=0;i<surface.indices.length;i+=3){
+  const ids=surface.indices.slice(i,i+3);
+  triangle(point(ids[0],true),point(ids[2],true),point(ids[1],true));
+  for(let j=0;j<3;j++){
+   const a=ids[j],b=ids[(j+1)%3],key=a<b?`${a}:${b}`:`${b}:${a}`;
+   if(edges.has(key))edges.delete(key);else edges.set(key,[a,b]);
+  }
+ }
+ for(const [a,b]of edges.values()){
+  triangle(point(a),point(a,true),point(b));triangle(point(b),point(a,true),point(b,true));
+ }
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ geometry.computeVertexNormals();geometry.computeBoundingSphere();
+ geometry.userData.basinBorderJoin=true;return geometry;
+}
 
 /** Sculpted calving faces stay within the existing physical ice taper. The
  * exact top/base outlines, prepared walking surfaces and cave cuts remain shared. */
 export function createFloatingGlacierGeometry(floe,vertices){
  if(!floe||!Number.isFinite(floe.x)||!Number.isFinite(floe.y)||!Array.isArray(vertices)||vertices.length<3||vertices.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))throw new TypeError('Glacier faces need a finite ice volume and at least three outline points.');
+ if(floe.basinBorderJoin)return createBasinApronGeometry(floe);
  const depth=getIceDepth(floe),seed=floe.seed??0,positions=[],colors=[];
  const style=islandIceStyle(floe.iceStyle);
  const pale=new THREE.Color(style?.pale??0xe4f0f3),dense=new THREE.Color(style?.deep??0x4b9fb9),tint=new THREE.Color();

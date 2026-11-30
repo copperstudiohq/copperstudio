@@ -145,3 +145,5 @@ body[data-mode=victory] #overlay { z-index: 4; }
   .story-panel { bottom: 12px; max-height: 45dvh; padding: 14px 20px; }
   .story-copy h2 { font-size: 24px; }
 }
+/* Worm Mode opens its own 2D field directly from the mode picker. */
+.worm-mode-choice{text-decoration:none;border-color:#dbac6f70;background:#28332b}.worm-mode-choice strong{color:#f0c18d;font-size:16px}.worm-mode-choice p{font-size:14px}.worm-mode-choice small{font-size:12px;letter-spacing:.3px}.worm-mode-choice:hover{background:#344238;border-color:#f0c18d}.worm-mode-choice:focus-visible{outline:2px solid #b7f9df;outline-offset:2px}.worm-mode-choice .choice-symbol{color:#f0c18d}

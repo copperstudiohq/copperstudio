@@ -1,4 +1,4 @@
-import {PREPARED_CLIFFWING_SITES} from './cliffwing-data.js';
+import {PREPARED_CLIFFWING_SITES,LEGACY_CLIFFWING_ANCHORS} from './cliffwing-data.js';
 
 export const CLIFFWING_LENGTH_METERS=7;
 export const CLIFFWING_MAX_POPULATION=30;
@@ -115,7 +115,7 @@ export function validateCliffwings(snapshot){
  if(snapshot===undefined)return undefined;
  if(!snapshot||snapshot.version!==1||!Array.isArray(snapshot.actors)||snapshot.actors.length>30
   ||!Array.isArray(snapshot.nests)||snapshot.nests.length>10)invalid('version or population capacity');
- const generation=integer(snapshot,'generation',1,1e9),actors=[],nests=[],ids=new Set(),siteIds=new Set();
+ const generation=integer(snapshot,'generation',1,1e9),actors=[],nests=[],ids=new Set(),siteIds=new Set(),movedSites=new Set();
  for(const raw of snapshot.actors){
   if(!raw||!poolId(raw.id)||ids.has(raw.id)||!siteAt(raw.siteId))invalid('actor identity');ids.add(raw.id);
   if(!['male','female'].includes(raw.sex)||!['flap','glide','perched'].includes(raw.mode)||typeof raw.travelling!=='boolean')invalid('actor pose');
@@ -133,7 +133,13 @@ export function validateCliffwings(snapshot){
  }
  for(const raw of snapshot.nests){
   const site=siteAt(raw?.siteId);if(!site||siteIds.has(site.id)||raw.id!==`cliffwing-nest-${site.index}`)invalid('nest identity');siteIds.add(site.id);
-  for(const key of ['x','y','z','normalX','normalY','normalZ'])if(Math.abs(number(raw,key)-site[key])>1e-6)invalid('fixed nest anchor');
+  const keys=['x','y','z','normalX','normalY','normalZ'],anchor={};
+  for(const key of keys)anchor[key]=number(raw,key);
+  if(!keys.every(key=>Math.abs(anchor[key]-site[key])<=1e-6)){
+   const previous=LEGACY_CLIFFWING_ANCHORS[site.id];
+   if(!previous||!keys.every(key=>Math.abs(anchor[key]-(previous[key]??site[key]))<=1e-6))invalid('fixed nest anchor');
+   movedSites.add(site.id);
+  }
   if(Math.abs(number(raw,'heading')-Math.atan2(site.inwardY,site.inwardX))>1e-6)invalid('nest heading');
   if(!Array.isArray(raw.pairIds)||raw.pairIds.length!==2||raw.pairIds[0]===raw.pairIds[1]||!Array.isArray(raw.eggs)||raw.eggs.length!==2)invalid('pair or clutch');
   const nest=makeNest(site,[...raw.pairIds],integer(raw,'generation',1,generation));
@@ -150,6 +156,17 @@ export function validateCliffwings(snapshot){
  for(const actor of actors){
   if(actor.pairId!==null&&!nests.some(nest=>nest.id===actor.pairId&&nest.pairIds.includes(actor.id)))invalid('missing pair');
   if(actor.growth<1&&!nests.some(nest=>familyKey(nest)===actor.birthFamilyId&&nest.id===actor.nestId))invalid('young birth nest');
+  if(!movedSites.has(actor.siteId))continue;
+  const site=siteAt(actor.siteId),previous=LEGACY_CLIFFWING_ANCHORS[site.id],rise=site.z-previous.z;
+  actor.z=Math.min(5000,actor.z+rise);actor.clearanceFloor=Math.min(10000,actor.clearanceFloor+rise);
+  if(actor.mode==='perched'&&Math.hypot(actor.x-site.x,actor.y-site.y)<100){
+   const offset=CLIFFWING_PERCH_METERS*cliffwingScale(actor)*25;
+   const px=actor.x-site.x-previous.normalX*offset,py=actor.y-site.y-previous.normalY*offset;
+   actor.x=site.x+px+site.normalX*offset;actor.y=site.y+py+site.normalY*offset;
+   actor.z=site.z-(site.normalX*px+site.normalY*py)/site.normalZ+site.normalZ*offset;
+   actor.pitch=Math.atan2(-site.normalX*Math.cos(actor.heading)-site.normalY*Math.sin(actor.heading),site.normalZ);
+   actor.bank=-Math.atan2(site.normalX*Math.sin(actor.heading)-site.normalY*Math.cos(actor.heading),site.normalZ);
+  }
  }
  return{version:1,generation,actors,nests};
 }

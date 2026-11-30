@@ -185,38 +185,48 @@ export class UnderwaterRenderer {
     this.waterLevel = { value: LEVEL }; this.turbidity = { value: 1 };
     const rng = random(0x0cea7), count = quality.mobile ? 300 : 720;
     const seeds = new Float32Array(count * 3), sizes = new Float32Array(count), kinds = new Float32Array(count);
+    const copper = new Float32Array(count);
     for (let index = 0; index < count; index++) {
       seeds.set([(rng() - .5) * 24, (rng() - .5) * 18, (rng() - .5) * 24], index * 3);
       kinds[index] = rng() > .94 ? 1 : 0;
       sizes[index] = kinds[index] ? 1.35 + rng() * .85 : .48 + rng() * .65;
+      // Mineral flecks reuse existing points: 144 desktop / 60 mobile.
+      copper[index] = index % 5 === 0 ? 1 : 0;
     }
     this.particleGeometry = new THREE.BufferGeometry();
     this.particleGeometry.setAttribute("position", new THREE.Float32BufferAttribute(seeds, 3));
     this.particleGeometry.setAttribute("moteSize", new THREE.Float32BufferAttribute(sizes, 1));
     this.particleGeometry.setAttribute("marineSnow", new THREE.Float32BufferAttribute(kinds, 1));
+    this.particleGeometry.setAttribute("copperFleck", new THREE.Float32BufferAttribute(copper, 1));
     this.particleMaterial = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
       uniforms: { time: this.clock, center: this.center, viewerDepth: this.depth, sunlight: this.sun, viewDirection: this.direction,
         waterLevel: this.waterLevel, turbidity: this.turbidity },
-      vertexShader: `attribute float moteSize,marineSnow;uniform float time,sunlight,waterLevel;uniform vec3 center,viewDirection;
-        varying float vMote,vSnow,vRange,vIllumination,vEdge;
+      vertexShader: `attribute float moteSize,marineSnow,copperFleck;uniform float time,sunlight,waterLevel;uniform vec3 center,viewDirection;
+        varying float vMote,vSnow,vRange,vIllumination,vEdge,vCopper,vGlint;
         void main(){vec3 p=position-center;
           p.x=mod(p.x+time*.018+sin(time*.047+position.z)*.23+12.,24.)-12.;
           p.z=mod(p.z+time*.009+sin(time*.039+position.x)*.19+12.,24.)-12.;
           p.y=mod(p.y-time*mix(.004,.022,marineSnow)+9.,18.)-9.;vec3 world=center+p;
-          float submerged=1.-smoothstep(waterLevel-.24,waterLevel-.035,world.y);vMote=moteSize*submerged;vSnow=marineSnow;
+          float submerged=1.-smoothstep(waterLevel-.24,waterLevel-.035,world.y);
+          float size=mix(moteSize,.58,copperFleck);vMote=size*submerged;vSnow=marineSnow*(1.-copperFleck);vCopper=copperFleck;
+          vGlint=.85+.15*sin(time*.65+position.y*1.7+position.x);
           float boundary=max(max(abs(p.x)/12.,abs(p.z)/12.),abs(p.y)/9.);vEdge=1.-smoothstep(.78,1.,boundary);
           vec4 view=viewMatrix*vec4(world,1.);vRange=length(p);
           float cone=pow(max(0.,dot(p/max(vRange,.001),viewDirection)),14.);
           vIllumination=.12+sunlight*.62+(.50+(1.-sunlight)*.45)*cone;
           gl_Position=projectionMatrix*view;
-          gl_PointSize=clamp(28.*moteSize/max(1.,-view.z),mix(.7,1.1,marineSnow),mix(2.2,4.6,marineSnow));}`,
-      fragmentShader: `uniform float viewerDepth,turbidity;varying float vMote,vSnow,vRange,vIllumination,vEdge;void main(){
+          gl_PointSize=clamp(28.*size/max(1.,-view.z),mix(mix(.7,1.1,vSnow),1.2,copperFleck),mix(mix(2.2,4.6,vSnow),2.4,copperFleck));}`,
+      fragmentShader: `uniform float viewerDepth,turbidity;varying float vMote,vSnow,vRange,vIllumination,vEdge,vCopper,vGlint;void main(){
         vec2 q=(gl_PointCoord-.5)*2.;q*=vec2(1.+vSnow*.22,1.-vSnow*.12);
         float dotShape=exp(-dot(q,q)*3.2)*(1.-smoothstep(.65,1.,length(q)));
+        float fleckShape=(1.-smoothstep(.95,1.45,abs(q.x)+abs(q.y)))*exp(-dot(q,q)*2.4);
+        dotShape=mix(dotShape,fleckShape,vCopper);
         float distanceFade=(1.-smoothstep(8.5,14.5,vRange))*smoothstep(.4,1.3,vRange);
-        float alpha=dotShape*distanceFade*vEdge*min(vMote,1.2)*mix(.15,.19,vSnow)*vIllumination*sqrt(turbidity);
+        float illumination=mix(vIllumination,max(.65,vIllumination),vCopper);
+        float alpha=dotShape*distanceFade*vEdge*min(vMote,1.2)*mix(mix(.15,.19,vSnow),.85,vCopper)*illumination*sqrt(turbidity);
         vec3 color=mix(vec3(.54,.69,.73),vec3(.30,.49,.61),clamp(viewerDepth/70.,0.,1.));
-        color=mix(color,vec3(.65,.72,.70),vSnow*.35);gl_FragColor=vec4(color,min(alpha,.32));
+        color=mix(color,vec3(.65,.72,.70),vSnow*.35);
+        color=mix(color,vec3(.08,.83,.87)*vGlint,vCopper);gl_FragColor=vec4(color,min(alpha,.32));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

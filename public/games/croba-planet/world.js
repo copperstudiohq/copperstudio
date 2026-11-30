@@ -71,7 +71,8 @@ export const SURFACE_FEET = WATER_LEVEL - EYE_HEIGHT + 9;
 /** @typedef {{id:string,x:number,y:number,rx:number,ry:number,seed:number,depth?:number,kind?:string,z?:number}} Platform */
 /** @typedef {{id:string,x:number,y:number,z:number,kind:string,label:string,collected:boolean}} Discovery */
 /** @typedef {{x:number,y:number,z:number,heading:number,warmth:number,oxygen:number,health:number,hunger:number,jumpTime:number,jumpBaseZ?:number,falling?:boolean,fallVelocity?:number,saltCaveId?:string,wetTime:number,jumping:boolean,swimming:boolean,underwater:boolean}} Player */
-/** @typedef {{mapId:string,seed:number,plants:import('./plant-renderer.js').PreparedPlant[],seaweed:import('./seaweed-renderer.js').SeaweedPatch[],forest:typeof import('./forest-data.js').PREPARED_FOREST,bestiary:Record<string,{firstSeenAt:number}>,treeStalkers:import('./tree-stalker.js').TreeStalker[],treeStalkerEncounter:import('./tree-stalker-encounter.js').TreeStalkerEncounter|null,player:Player,platforms:Platform[],submergedIce:Platform[],sandWormEncounter:import('./sand-worm-encounter.js').SandWormEncounter|null,wormRumble:number,sandWormThreat:{active:boolean,distance:number,message:string,kind?:string},sandWorms:import('./sand-worm.js').SandWorm[],sulfurLizards:import('./sulfur-lizards.js').SulfurLizard[],tuskjawSharks:import('./tuskjaw-shark.js').TuskjawShark[],redFish:import('./red-fish.js').RedFish[],crabs:import('./archipelago.js').Crab[],borders:import('./biomes.js').Border[],iceSpikes:import('./ice-spikes.js').IceSpike[],tubeCoral:import('./flora.js').TubeCoral[],hangingPlants:import('./flora.js').HangingPlant[],isopods:import('./fauna.js').Isopod[],squids:import('./squid-physics.js').Squid[],adultSquids:import('./squid-physics.js').Squid[],squidEncounter:import('./adult-squid.js').SquidEncounter|null,centipedeEncounter:import('./centipede-encounter.js').CentipedeEncounter|null,centipedes:import('./fauna.js').Centipede[],threat:{active:boolean,distance:number,message:string,kind?:'adult-squid'|'tree-stalker'|'tuskjaw-shark'|'sand-worm'},biome:string,items:Discovery[],ship:{x:number,y:number},beacons:{x:number,y:number}[],collected:number,complete:boolean,elapsed:number,notice:string,noticeTime:number,respawns:number,lastJumpInput:boolean}} World */
+/** @typedef {{id:number,startTime:number,reason:string}} RescueRecovery */
+/** @typedef {{mapId:string,seed:number,plants:import('./plant-renderer.js').PreparedPlant[],seaweed:import('./seaweed-renderer.js').SeaweedPatch[],forest:typeof import('./forest-data.js').PREPARED_FOREST,bestiary:Record<string,{firstSeenAt:number}>,treeStalkers:import('./tree-stalker.js').TreeStalker[],treeStalkerEncounter:import('./tree-stalker-encounter.js').TreeStalkerEncounter|null,player:Player,platforms:Platform[],submergedIce:Platform[],sandWormEncounter:import('./sand-worm-encounter.js').SandWormEncounter|null,wormRumble:number,sandWormThreat:{active:boolean,distance:number,message:string,kind?:string},sandWorms:import('./sand-worm.js').SandWorm[],sulfurLizards:import('./sulfur-lizards.js').SulfurLizard[],tuskjawSharks:import('./tuskjaw-shark.js').TuskjawShark[],redFish:import('./red-fish.js').RedFish[],crabs:import('./archipelago.js').Crab[],borders:import('./biomes.js').Border[],iceSpikes:import('./ice-spikes.js').IceSpike[],tubeCoral:import('./flora.js').TubeCoral[],hangingPlants:import('./flora.js').HangingPlant[],isopods:import('./fauna.js').Isopod[],squids:import('./squid-physics.js').Squid[],adultSquids:import('./squid-physics.js').Squid[],squidEncounter:import('./adult-squid.js').SquidEncounter|null,centipedeEncounter:import('./centipede-encounter.js').CentipedeEncounter|null,centipedes:import('./fauna.js').Centipede[],threat:{active:boolean,distance:number,message:string,kind?:'adult-squid'|'tree-stalker'|'tuskjaw-shark'|'sand-worm'},biome:string,items:Discovery[],ship:{x:number,y:number},beacons:{x:number,y:number}[],collected:number,complete:boolean,elapsed:number,notice:string,noticeTime:number,respawns:number,rescueRecovery:RescueRecovery|null,lastJumpInput:boolean}} World */
 /** @typedef {{x:number,y:number,jump?:boolean,ascend?:boolean,dive?:boolean,swimVertical?:number}} Input */
 
 const WALK_SPEED = 150;
@@ -87,6 +88,7 @@ const FOREST_FALL_GRAVITY = 400;
 /** Load an independent expedition from the same prepared level every time. @returns {World} */
 export function createWorld() {
   const world=initializeSurvival(loadPreparedWorld());
+  world.rescueRecovery = null;
   initializeEquipment(world);
   initializeCrafting(world);
   initializePenguinNests(world);
@@ -394,9 +396,10 @@ function rescue(world, reason = "Oxygen depleted") {
   world.lanternStingCooldown = 0;
   world.threat = { active: false, distance: Infinity, message: "" };
   world.respawns += 1;
+  world.rescueRecovery = { id: world.respawns, startTime: world.elapsed, reason };
   announce(
     world,
-    `${reason}. Your rescue tether brought you back to the crash site. Your discoveries are saved.`,
+    `${reason}. The Tether Drone recovered trace DNA and regrew you at the crash site. Your discoveries are saved.`,
   );
 }
 
