@@ -23,6 +23,18 @@ export const trailers = [
     poster: "/trailers/rain-and-copper-poster.jpg",
     game: "https://rain-and-copper-island.davidwebstar.chatgpt.site",
   },
+  {
+    id: "croba-sulfur-lands",
+    title: "Croba Planet: Sulfur Lands",
+    description: "Mineral plains, Root-Fig gardens and erupting turquoise springs.",
+    format: "Game footage · No music",
+    duration: "0:30",
+    width: 1280,
+    height: 720,
+    video: "/trailers/croba-sulfur-lands.mp4",
+    poster: "/trailers/croba-sulfur-lands-poster.jpg",
+    game: "/games/croba-planet/",
+  },
 ] as const;
 
 export type Trailer = (typeof trailers)[number];
