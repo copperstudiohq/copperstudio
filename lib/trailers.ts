@@ -31,8 +31,8 @@ export const trailers = [
     duration: "1:00",
     width: 1280,
     height: 720,
-    video: "/trailers/croba-sulfur-lands.mp4",
-    poster: "/trailers/croba-sulfur-lands-poster.jpg",
+    video: "/trailers/croba-sulfur-lands.mp4?v=e6f033d94eac",
+    poster: "/trailers/croba-sulfur-lands-poster.jpg?v=e6f033d94eac",
     game: "/games/croba-planet/",
   },
 ] as const;
