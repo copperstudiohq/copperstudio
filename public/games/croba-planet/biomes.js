@@ -10,6 +10,7 @@ import { getIceSpikes } from "./ice-spikes.js";
 import { isForestAt } from "./forest-terrain.js";
 import { BLUE_OCEAN_START_X, BLUE_OCEAN_FLOOR, SEABED_LEVEL, WORLD_BOUNDS } from "./terrain.js";
 import {PREPARED_PERIMETER_BORDERS} from './world-perimeter-data.js';
+import {groundSulfuricBorders} from './sulfuric-border-grounding.js';
 export { BLUE_OCEAN_START_X, WORLD_BOUNDS } from "./terrain.js";
 
 /** @typedef {{id:string,x:number,y:number,rx:number,ry:number,kind:'iceberg'|'stone',height:number,baseZ:number,seed:number}} Border */
@@ -38,7 +39,7 @@ export function getWorldBiome(world, x, y, underwater = false) {
 }
 
 /** Every expedition uses the same offline-authored irregular perimeter. */
-export function createBorders(){return structuredClone(PREPARED_PERIMETER_BORDERS);}
+export function createBorders(){return groundSulfuricBorders(structuredClone(PREPARED_PERIMETER_BORDERS));}
 
 /** Keep all ice west of the warm sea and give the 60m hunter a broad glacier. */
 export function createBiomes(archipelago) {

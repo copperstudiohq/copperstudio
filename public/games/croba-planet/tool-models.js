@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {applyFirstPersonLighting} from './first-person-lighting.js';
+import {buildExplorerGlove} from './explorer-glove.js';
 
 /** Small rigid supplies share a consistent grip at their local origin. Details
  * are baked into a few material batches, never one draw per screw or finger. */
@@ -68,38 +69,5 @@ export function createToolModel(id,{firstPerson=false}={}){
  * the padded palm; rubber contact panels, stitched seams and a ribbed cuff
  * cover every surface, including fingertips and wrist. No exposed skin. */
 export function createExplorerHand({firstPerson=true}={}){
- const b=new SupplyMeshBuilder(),cloth=0x577486,rubber=0x283e4a,seam=0x91a6af;b.clothNoise=true;
- b.sphere('grip',[.007,-.008,.037],[.066,.091,.034],cloth,24);
- b.sphere('grip',[-.034,-.035,.026],[.040,.058,.035],0x4b697b,20);
- b.sphere('rubber',[.006,-.014,.069],[.049,.064,.006],rubber,20);
- b.link('grip',[.012,-.09,.043],[.026,-.18,.067],.035,cloth,.043);
- b.link('grip',[.026,-.17,.067],[.065,-.33,.13],.048,0x3b586b,.067);
- b.add('rubber',new THREE.TorusGeometry(.047,.009,8,24),[.026,-.17,.067],[1,1,1],[Math.PI/2,0,-.14],0x253d4b);
- for(let i=0;i<4;i++)b.add('grip',new THREE.TorusGeometry(.042+i*.001,.002,5,20),[.023,-.135-i*.009,.057],[1,1,1],[Math.PI/2,0,-.14],i%2?0x69818d:0x3f5a6b);
- b.box('metal',[.070,-.173,.070],[.025,.024,.014],0x87999f,[0,0,-.16]);
- const sleeve=(points,radius,endRadius,color)=>{
-  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),segments=24,sides=12;
-  const geometry=new THREE.TubeGeometry(curve,segments,1,sides,false),position=geometry.attributes.position;
-  for(let row=0;row<=segments;row++){const t=row/segments,center=curve.getPointAt(t),r=THREE.MathUtils.lerp(radius,endRadius,t);
-   for(let side=0;side<=sides;side++){const index=row*(sides+1)+side;position.setXYZ(index,center.x+(position.getX(index)-center.x)*r,center.y+(position.getY(index)-center.y)*r,center.z+(position.getZ(index)-center.z)*r);}
-  }
-  geometry.computeVertexNormals();b.add('grip',geometry,[0,0,0],[1,1,1],[0,0,0],color);
-  const tip=points.at(-1);b.sphere('rubber',tip,[endRadius,endRadius*.95,endRadius],rubber,14);
- };
- const fingers=[[-.048,.049],[-.016,.069],[.018,.064],[.048,.043]];
- fingers.forEach(([x,y],i)=>{
-  const r=.017-i*.0011,points=[[x,y-.010,.030],[x,y+.010,-.015],[x,y-.011,-.049],[x,y-.039,-.037]];
-  sleeve(points,r,r*.78,cloth);
-  // Flattened knuckle protection follows the finger sleeve instead of bead joints.
-  b.sphere('rubber',[x,y+.009,-.020],[r*.88,.017,.010],0x344d5b,14);
-  for(let k=0;k<2;k++)b.link('rubber',[x-r*.62,y-.010-k*.006,-.064],[x+r*.62,y-.010-k*.006,-.064],.0014,0x607986);
-  b.link('grip',[x-r*.67,y-.020,.042],[x-r*.67,y+.002,.019],.0011,seam);
- });
- sleeve([[-.055,-.037,.029],[-.080,-.003,.004],[-.071,.028,-.032],[-.035,.025,-.051]],.023,.016,0x4e6c7e);
- b.sphere('rubber',[-.043,.028,-.063],[.022,.013,.004],rubber,16);
- for(const sign of[-1,1]){
-  b.link('grip',[sign*.039,-.058,.067],[sign*.032,.010,.066],.0013,seam);
-  for(let i=0;i<5;i++)b.link('grip',[sign*.040,-.050+i*.010,.068],[sign*.034,-.046+i*.010,.070],.0009,0xb0bec2);
- }
- const model=b.finish('explorer-insulated-glove',{firstPerson});model.userData={fingerCount:5,knuckleCount:9,sleeve:true,gloved:true,exposedSkin:false};return model;
+ return buildExplorerGlove(new SupplyMeshBuilder(),{firstPerson});
 }

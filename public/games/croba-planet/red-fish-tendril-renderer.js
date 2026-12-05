@@ -10,7 +10,7 @@ const finite = point => point && Number.isFinite(point.x)&&Number.isFinite(point
  * keep bends smooth; rendering never advances the physics or moves the fish. */
 export class RedFishTendrilRenderer {
   constructor(capacity, material, { mobile = false } = {}) {
-    this.capacity = capacity; this.sides = mobile ? 5 : 8; this.count = 0;
+    this.capacity = capacity; this.sides = 8; this.count = 0;
     this.ringCos=new Float64Array(this.sides+1);this.ringSin=new Float64Array(this.sides+1);
     for(let side=0;side<=this.sides;side++){const angle=side/this.sides*Math.PI*2;this.ringCos[side]=Math.cos(angle);this.ringSin[side]=Math.sin(angle);}
     const rings = RED_FISH_TENDRIL_SEGMENTS + 1, stride = this.sides + 1;

@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.js';
 import {SULFURIC_POOLS} from './sulfuric-biome-data.js';
 import {SULFURIC_POND_LEVEL} from './sulfuric-pond-profile.js';
 import {createBackgroundSmokeTexture} from './background-smoke-texture.js';
+import {capRenderDistance} from './render-distance.js';
 
 /** Shared jets, surface rings, ballistic spray, boiling bubbles and soft mist.
  * Only two uniforms change per frame; no CPU particles, lights or post effects. */
@@ -76,6 +77,7 @@ export class SulfuricGeyserRenderer{
         transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
       }
       mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.boundingSphere.radius+=14;
+      mesh.userData.pondInstances={perPond,matrices:mesh.instanceMatrix.array.slice(),slots:slots.slice(),seeds:seeds.slice()};
       this.group.add(mesh);this.meshes.push(mesh);this.geometries.push(geometry);this.materials.push(material);
     };
     const ponds=SULFURIC_POOLS.length;
@@ -85,7 +87,30 @@ export class SulfuricGeyserRenderer{
     build('bubbles',new THREE.SphereGeometry(.08,8,4),ponds*18,0xe6f0cf,.52);
     build('mist',new THREE.PlaneGeometry(1,1),ponds*8,0xfff9e8,.36);
   }
-  update(time,reducedMotion=false){if(this.disposed)return;this.time.value=Number.isFinite(time)?Math.max(0,time):0;this.motion.value=reducedMotion?0:1;}
+  update(time,reducedMotion=false,camera,quality={}){
+    if(this.disposed)return;this.time.value=Number.isFinite(time)?Math.max(0,time):0;this.motion.value=reducedMotion?0:1;
+    const far=capRenderDistance(quality,120),visible=[];
+    for(let i=0;i<SULFURIC_POOLS.length;i++){
+      const [x,y,radius]=SULFURIC_POOLS[i],height=SULFURIC_POND_LEVEL/25+6;
+      const dy=camera?Math.max(0,Math.abs(camera.y-height)-8):0;
+      if(!camera||Math.hypot(camera.x-x/25,dy,camera.z-y/25)<far+radius/25+14)visible.push(i);
+    }
+    const key=visible.join(',');if(key===this.visiblePonds)return;this.visiblePonds=key;this.group.visible=visible.length>0;
+    for(const mesh of this.meshes){
+      const {perPond,matrices,slots,seeds}=mesh.userData.pondInstances;
+      for(let i=0;i<visible.length;i++){
+        const from=visible[i]*perPond,to=i*perPond;
+        mesh.instanceMatrix.array.set(matrices.subarray(from*16,(from+perPond)*16),to*16);
+        mesh.geometry.attributes.geyserSlot.array.set(slots.subarray(from,from+perPond),to);
+        mesh.geometry.attributes.geyserSeed.array.set(seeds.subarray(from,from+perPond),to);
+      }
+      mesh.count=visible.length*perPond;
+      if(mesh.count){
+        mesh.instanceMatrix.needsUpdate=true;mesh.geometry.attributes.geyserSlot.needsUpdate=true;mesh.geometry.attributes.geyserSeed.needsUpdate=true;
+        mesh.computeBoundingSphere();mesh.boundingSphere.radius+=14;
+      }
+    }
+  }
   dispose(){
     if(this.disposed)return;this.disposed=true;this.meshes.forEach(m=>m.dispose());this.geometries.forEach(g=>g.dispose());this.materials.forEach(m=>m.dispose());this.texture.dispose();this.group.removeFromParent();this.group.clear();
   }

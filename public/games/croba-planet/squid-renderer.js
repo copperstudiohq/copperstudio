@@ -10,6 +10,7 @@ import { EYE_HEIGHT } from "./terrain.js";
 import { createCreatureSurfaceMaps, applyCreatureSurface } from "./creature-materials.js";
 import { AdultSquidDetails } from "./adult-squid-details.js";
 import { JuvenileSquidDetails } from './juvenile-squid-details.js';
+import {SquidTentacleSkin} from './squid-tentacle-skin.js';
 import { JUVENILE_SQUID_RADIUS_SCALE, JUVENILE_SQUID_HEAD_Y_SCALE,
   JUVENILE_SQUID_HEAD_SIDE_RATIO, JUVENILE_SQUID_EYE_SCALE,
   JUVENILE_SQUID_EYE_LAYOUT, JUVENILE_SQUID_MOUTH_LOCAL } from './juvenile-squid-anatomy.js';
@@ -21,13 +22,7 @@ const LINKS = 8;
 const PORES = 16;
 const UP = new THREE.Vector3(0, 1, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
-const TAPER = 0.84;
-const ARM_RADIUS = 0.108;
 const ARMOR_PLATES = 8;
-const BANDS_PER_ARM = 4;
-const BAND_FRACTION = 0.28;
-const BAND_START = (1 - BAND_FRACTION) / 2;
-const BAND_END = (1 + BAND_FRACTION) / 2;
 
 const finitePoint = (point) => Boolean(point && [point.x, point.y, point.z].every(Number.isFinite));
 
@@ -78,8 +73,8 @@ function validate(squid) {
     throw new TypeError(`Squid ${squid.id} needs eight tentacles with nine finite physical points each.`);
 }
 
-/** Nine instanced batches render the colony, with a small adult-only detail group. Every arm follows live physics
- * points; the renderer never applies a separate swimming or sinusoidal pose.
+/** Shared head batches and one continuous limb surface render the colony.
+ * Every soft arm follows live physics; rendering never advances its pose.
  */
 export class SquidRenderer {
   /** @param {SquidWorld} world */
@@ -113,6 +108,9 @@ export class SquidRenderer {
         roughness: 0.95, metalness: 0.06 }),
       stripes: new THREE.MeshStandardMaterial({ color: 0x267fe3, roughness: 0.85,
         emissive: 0x126aa5, emissiveIntensity: 0.3 }),
+      tentacles: new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,
+        roughness:.52,clearcoat:.22,clearcoatRoughness:.36,metalness:0,
+        emissive:0x126aa5,emissiveIntensity:.18}),
     };
     for (const skin of [this.materials.blue, this.materials.gray, this.materials.pores, this.materials.stripes])
       applyCreatureSurface(skin, this.surfaceMaps.skin, skin === this.materials.blue ? 0.65 : 0.38);
@@ -127,15 +125,19 @@ export class SquidRenderer {
         '#include <emissivemap_fragment>\n#ifdef USE_INSTANCING_COLOR\ntotalEmissiveRadiance*=vColor;\n#endif');
     };
     this.materials.iris.customProgramCacheKey=()=> 'croba-hunting-iris-v1';
+    applyCreatureSurface(this.materials.tentacles,this.surfaceMaps.skin,.12);
+    this.materials.tentacles.onBeforeCompile=shader=>{
+      shader.vertexShader=`attribute float squidBand;varying float vSquidBand;\n${shader.vertexShader}`
+        .replace('#include <begin_vertex>','#include <begin_vertex>\nvSquidBand=squidBand;');
+      shader.fragmentShader=`varying float vSquidBand;\n${shader.fragmentShader}`
+        .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vSquidBand;');
+    };
+    this.materials.tentacles.customProgramCacheKey=()=> 'croba-continuous-squid-skin-v1';
     this.geometries = {
       head: new THREE.SphereGeometry(1, 40, 28),
       detail: new THREE.SphereGeometry(1, 12, 8),
-      arm: new THREE.CylinderGeometry(TAPER, 1, 1, 16, 1, true),
-      joint: new THREE.SphereGeometry(1, 12, 8),
       beak: beakGeometry(),
       armor: new THREE.SphereGeometry(1, 12, 6, 0, Math.PI / 4 * 0.88, 2.06, Math.PI - 2.06),
-      stripe: new THREE.CylinderGeometry(1 - (1 - TAPER) * BAND_END,
-        1 - (1 - TAPER) * BAND_START, 1, 10, 1, true),
     };
     const count = squids.length;
     this.heads = batch(this.group, this.geometries.head, this.materials.blue, count, "round-blue-squid-heads", true);
@@ -145,16 +147,12 @@ export class SquidRenderer {
     this.eyeTint=new THREE.Color();this.eyes.setColorAt(0,this.eyeTint.setHex(0xffd447));
     this.pupils = batch(this.group, this.geometries.detail, this.materials.black, count * 9, "black-squid-pupils-outlines-and-beak-seam");
     this.beaks = batch(this.group, this.geometries.beak, this.materials.beak, count * 2, "hooked-upper-and-lower-squid-beaks", true);
-    this.arms = batch(this.group, this.geometries.arm, this.materials.gray, count * ARMS * LINKS, "eight-gray-squid-tentacles", true);
-    this.joints = batch(this.group, this.geometries.joint, this.materials.gray, count * ARMS * (LINKS + 1), "continuous-tentacle-joints");
+    this.tentacleSkin=new SquidTentacleSkin(count,this.materials.tentacles);this.group.add(this.tentacleSkin.mesh);
     this.armor = batch(this.group, this.geometries.armor, this.materials.armor,
       count * ARMOR_PLATES, "peach-ventral-armor-plates", true);
-    this.stripes = batch(this.group, this.geometries.stripe, this.materials.stripes,
-      count * ARMS * BANDS_PER_ARM, "blue-tentacle-bands");
     this.batches = [
       [this.heads, 1], [this.pores, PORES], [this.eyes, 4], [this.pupils, 9], [this.beaks, 2],
-      [this.arms, ARMS * LINKS], [this.joints, ARMS * (LINKS + 1)],
-      [this.armor, ARMOR_PLATES], [this.stripes, ARMS * BANDS_PER_ARM],
+      [this.armor, ARMOR_PLATES],
     ];
     const flatAdult = (world.adultSquids ?? []).find(squid => headSideRatio(squid) < 1);
     if (flatAdult) {
@@ -180,8 +178,7 @@ export class SquidRenderer {
     // adult an aged midnight-blue mantle without another body draw or texture.
     for (const [mesh, perAnimal, tint] of [
       [this.heads, 1, 0x91abc5], [this.pores, PORES, 0x7894b0],
-      [this.arms, ARMS * LINKS, 0xb2bbc9], [this.joints, ARMS * (LINKS + 1), 0xb2bbc9],
-      [this.armor, ARMOR_PLATES, 0xcbb19c], [this.stripes, ARMS * BANDS_PER_ARM, 0xa0bbda],
+      [this.armor, ARMOR_PLATES, 0xcbb19c],
     ]) {
       for (const { index, adult } of this.renderers.values()) for (let part = 0; part < perAnimal; part++)
         mesh.setColorAt(index * perAnimal + part, new THREE.Color(adult ? tint : 0xffffff));
@@ -271,6 +268,7 @@ export class SquidRenderer {
     else if (hasTarget) this.gazeTarget.set(world.player.x / SCALE,
       (world.player.z + EYE_HEIGHT) / SCALE, world.player.y / SCALE);
     let anyVisible = false;
+    this.tentacleSkin.begin();
     for (const [id, view] of this.renderers) {
       const squid = world.squids?.find((entry) => entry.id === id)
         ?? world.adultSquids?.find((entry) => entry.id === id);
@@ -359,31 +357,9 @@ export class SquidRenderer {
           this.localPoint(0, radius * headYScale * JUVENILE_SQUID_MOUTH_LOCAL[1], radius * .99),
           radius * .18, radius * headYScale * .11, radius * .035, this.bodyRotation);
       }
-      squid.tentacles.forEach((arm, armIndex) => {
-        arm.forEach((point, joint) => {
-          this.a.set(point.x / SCALE, point.z / SCALE, point.y / SCALE);
-          const thickness = ARM_RADIUS * speciesScale * TAPER ** joint;
-          this.pose(this.joints, index * ARMS * (LINKS + 1) + armIndex * (LINKS + 1) + joint,
-            this.a, thickness, thickness, thickness);
-        });
-        for (let link = 0; link < LINKS; link++) {
-          const start = arm[link], end = arm[link + 1];
-          this.a.set(start.x / SCALE, start.z / SCALE, start.y / SCALE);
-          this.b.set(end.x / SCALE, end.z / SCALE, end.y / SCALE);
-          this.direction.subVectors(this.b, this.a);
-          const length = this.direction.length();
-          const thickness = ARM_RADIUS * speciesScale * TAPER ** link;
-          const part = index * ARMS * LINKS + armIndex * LINKS + link;
-          this.localRotation.setFromUnitVectors(UP, this.direction.divideScalar(length || 1));
-          this.a.add(this.b).multiplyScalar(0.5);
-          this.pose(this.arms, part, this.a, thickness, Math.max(0.0001, length), thickness, this.localRotation);
-          if (link % 2 === 1) this.pose(this.stripes,
-            index * ARMS * BANDS_PER_ARM + armIndex * BANDS_PER_ARM + (link - 1) / 2,
-            this.a, thickness + 0.0015 * speciesScale, Math.max(0.0001, length) * BAND_FRACTION,
-            thickness + 0.0015 * speciesScale, this.localRotation);
-        }
-      });
+      this.tentacleSkin.add(squid);
     }
+    this.tentacleSkin.finish();
     this.adultDetails.update(world, cameraPosition, quality, _reducedMotion);
     this.juvenileDetails.update(world, cameraPosition, quality, _reducedMotion, this.isSquidVisible);
     this.propulsion.update(world, id => this.renderers.get(id)?.visible, _reducedMotion);
@@ -416,6 +392,7 @@ export class SquidRenderer {
     if (this.disposed) return;
     this.disposed = true;
     this.adultDetails.dispose(); this.juvenileDetails.dispose(); this.propulsion.dispose();
+    this.tentacleSkin.dispose();
     for (const [mesh] of this.batches) mesh.dispose();
     Object.values(this.geometries).forEach((geometry) => geometry.dispose());
     Object.values(this.materials).forEach((material) => material.dispose());

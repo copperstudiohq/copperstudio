@@ -1,11 +1,12 @@
 import {carveSaltGeyserShaft} from './salt-cave-geometry.js';
 import * as THREE from './vendor/three.module.js';
 import {SULFURIC_LAND as LAND,SULFURIC_PASSAGE,getSulfuricGround,createSulfuricTerrainData} from './sulfuric-biome.js';
-import {SULFURIC_VENTS} from './sulfuric-biome-data.js';
+import {SULFURIC_VENTS,SULFURIC_POOLS} from './sulfuric-biome-data.js';
 import {createSulfuricTunnelGeometry} from './sulfuric-passage-geometry.js';
 import {createBackgroundSmokeTexture} from './background-smoke-texture.js';
 import {SulfuricGeyserRenderer} from './sulfuric-geyser-renderer.js';
 import {SulfuricPondRenderer} from './sulfuric-pond-renderer.js';
+import {SulfurCactusRenderer} from './sulfur-cactus-renderer.js';
 import {matchEntranceRock} from './entrance-rock-surface.js';
 
 /** Fixed terrain and bounded mineral/vent batches, identical on every device. */
@@ -70,16 +71,19 @@ export class SulfuricBiomeRenderer{
     }});
     for(const mesh of this.instances){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}
     this.geysers=new SulfuricGeyserRenderer();this.group.add(this.geysers.group);
+    this.cacti=new SulfurCactusRenderer();this.group.add(this.cacti.group);
+    this.minX=Math.min(LAND.minX,...SULFURIC_POOLS.map(([x,,radius])=>x-radius*2.2));
   }
-  update(camera,time,reducedMotion=false,simulationTime=time){
+  update(camera,time,reducedMotion=false,simulationTime=time,quality={}){
     if(this.disposed)return;
-    const x=camera.x*25,y=camera.z*25,dx=Math.max(LAND.minX-x,0,x-LAND.maxX),dy=Math.max(LAND.minY-y,0,y-SULFURIC_PASSAGE.frontY);
+    const x=camera.x*25,y=camera.z*25,dx=Math.max(this.minX-x,0,x-LAND.maxX),dy=Math.max(LAND.minY-y,0,y-SULFURIC_PASSAGE.frontY);
     this.group.visible=Math.hypot(dx,dy)<5000;this.time.value=reducedMotion?0:time;
     this.ponds.update(simulationTime,reducedMotion);
-    this.geysers.update(simulationTime,reducedMotion);
+    this.geysers.update(simulationTime,reducedMotion,camera,quality);
+    this.cacti.update(camera,quality);
   }
   dispose(){
     if(this.disposed)return;this.disposed=true;this.instances.forEach(m=>m.dispose());this.geometries.forEach(g=>g.dispose());
-    this.materials.forEach(m=>m.dispose());this.texture.dispose();this.geysers.dispose();this.ponds.dispose();this.group.removeFromParent();this.group.clear();
+    this.materials.forEach(m=>m.dispose());this.texture.dispose();this.geysers.dispose();this.ponds.dispose();this.cacti.dispose();this.group.removeFromParent();this.group.clear();
   }
 }

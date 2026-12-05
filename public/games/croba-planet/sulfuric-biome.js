@@ -1,6 +1,7 @@
 import {getSaltCave} from './salt-cave.js';
 import {WORLD_BOUNDS,EYE_HEIGHT} from './terrain.js';
-import {SULFURIC_GRID as GRID,SULFURIC_HEIGHTS,SULFURIC_VENTS} from './sulfuric-biome-data.js';
+import {SULFURIC_GRID as GRID,SULFURIC_VENTS} from './sulfuric-biome-data.js';
+import {FLAT_SULFURIC_HEIGHTS} from './flat-sulfuric-terrain-data.js';
 import {NEW_PERIMETER_BOUNDS,isInsidePerimeter,closestPerimeterPoint} from './world-perimeter.js';
 import {getSulfuricTerrainHeight} from './sulfur-west-extension.js';
 export {getSulfuricTerrainHeight} from './sulfur-west-extension.js';
@@ -10,7 +11,7 @@ export const SULFURIC_PASSAGE=Object.freeze({x:6100,halfWidth:150,floor:-85,ceil
 /** Counter-clockwise arch cross-section in local X / absolute feet height. */
 export const SULFURIC_ARCH=Object.freeze([[-150,-85],[150,-85],[150,50],[128,98],[80,135],[0,150],[-80,135],[-128,98],[-150,50]].map(p=>Object.freeze(p)));
 export const SULFURIC_MAP_BOUNDS=NEW_PERIMETER_BOUNDS;
-const heights=new Float32Array(SULFURIC_HEIGHTS);
+const heights=new Float32Array(FLAT_SULFURIC_HEIGHTS);
 if(heights.length!==GRID.columns*GRID.rows||!heights.every(Number.isFinite))throw new Error('Sulfuric terrain needs finite heights matching the prepared grid.');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 

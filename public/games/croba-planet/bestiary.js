@@ -10,6 +10,7 @@ const youngWormDiscoveryPoses=new WeakMap();
 import {BESTIARY_FIELD_NOTES} from './bestiary-notes.js';
 import {tuskjawBodyAxis} from './tuskjaw-shark.js';
 import {getSulfurLizardScale} from './sulfur-lizards.js';
+import {getFlowerSlugScale} from './flower-slugs.js';
 import {cliffwingScale} from './cliffwing-lifecycle.js';
 import {oceanHunterBodyAxis,OCEAN_HUNTER_RADIUS} from './ocean-hunter.js';
 
@@ -35,6 +36,7 @@ export const BESTIARY_SPECIES = Object.freeze([
   {id:'sulfur-sand-worm',name:'Crobonic Artic Sulfur Worm',size:'2–5 m cave young · 100 m adult'},
   {id:'cliffwing',name:'Crobon Cliffwing',size:'7 m long · four membrane wings'},
   {id:'ocean-hunter',name:'Crobon Whale',size:'40 m long'},
+  {id:'flower-slug',name:'Flower Slug',size:'0.8 m long · 1 m tall'},
 ].map(definition=>Object.freeze({...definition,...BESTIARY_FIELD_NOTES[definition.id]})));
 
 const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
@@ -224,6 +226,7 @@ export function updateBestiary(world) {
     }],
     ['cliffwing',world.cliffwings,nearCliffwing],
     ['ocean-hunter',world.oceanHunters,(eye,animal)=>point(animal)&&Number.isFinite(animal.heading)&&nearCapsule(eye,...oceanHunterBodyAxis(animal),OCEAN_HUNTER_RADIUS)],
+    ['flower-slug',getWildlifeRenderPopulation(world,'flower-slug'),(eye,a)=>!a.wormRespawnIn&&point(a)&&nearCapsule(eye,{...a,z:a.z+5*getFlowerSlugScale(a)},{...a,z:a.z+20*getFlowerSlugScale(a)},8*getFlowerSlugScale(a))],
   ];
   const found = [];
   for (const [id, animals, near] of checks) {

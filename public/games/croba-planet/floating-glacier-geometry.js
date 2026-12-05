@@ -1,15 +1,16 @@
 import * as THREE from './vendor/three.module.js';
 import {getIceDepth} from './terrain.js';
-import {getIceSurface} from './ice-surface.js';
+import {getIceBaseSurface} from './ice-surface.js';
 import {createGlacierShellSections} from './glacier-shell-profile.js';
 import {islandIceStyle} from './island-ice-style.js';
 import {carveBasinIceGeometry} from './basin-cave-renderer.js';
+import {createSculptedIslandSections,smoothIslandIceNormals} from './island-ice-sculpture.js';
 
 /** The concave basin shelf keeps its literal top triangulation underneath.
  * A center fan would cut across its open-water side and bury cave approaches.
  * Snow owns the upper cap; this ice draw closes the bottom and vertical rim. */
 function createBasinApronGeometry(floe){
- const surface=getIceSurface(floe),p=surface.positions,positions=[],colors=[],edges=new Map();
+ const surface=getIceBaseSurface(floe),p=surface.positions,positions=[],colors=[],edges=new Map();
  const depth=getIceDepth(floe),pale=new THREE.Color(0xe4f0f3),dense=new THREE.Color(0x7bb6c9);
  const point=(index,bottom=false)=>[(p[index*3]-floe.x)/25,bottom?-depth/25:p[index*3+2]/25,(p[index*3+1]-floe.y)/25];
  const triangle=(a,b,c)=>{for(const v of [a,b,c]){positions.push(...v);const tint=v[1]<0?dense:pale;colors.push(tint.r,tint.g,tint.b);}};
@@ -39,7 +40,9 @@ export function createFloatingGlacierGeometry(floe,vertices){
  const depth=getIceDepth(floe),seed=floe.seed??0,positions=[],colors=[];
  const style=islandIceStyle(floe.iceStyle);
  const pale=new THREE.Color(style?.pale??0xe4f0f3),dense=new THREE.Color(style?.deep??0x4b9fb9),tint=new THREE.Color();
- const sections=createGlacierShellSections(floe,vertices);
+ // The basin's exact legacy shell also defines its cut cave mouths.
+ const sculpted=floe.biome!=='iceberg-tundra';
+ const sections=sculpted?createSculptedIslandSections(floe,vertices):createGlacierShellSections(floe,vertices);
  const area=vertices.reduce((sum,a,i)=>{const b=vertices[(i+1)%vertices.length];return sum+a.x*b.y-b.x*a.y;},0);
  const triangle=(a,b,c)=>{
   for(const p of area>=0?[a,b,c]:[a,c,b]){
@@ -58,5 +61,6 @@ export function createFloatingGlacierGeometry(floe,vertices){
  for(let i=0;i<base.length;i++)triangle([0,-depth/25,0],base[i],base[(i+1)%base.length]);
  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
  geometry.computeVertexNormals();geometry.computeBoundingSphere();
+ if(sculpted)smoothIslandIceNormals(geometry);
  const result=carveBasinIceGeometry(geometry,floe);result.userData.glacialSculpture=true;return result;
 }

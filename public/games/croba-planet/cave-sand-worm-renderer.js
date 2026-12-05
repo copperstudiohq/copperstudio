@@ -4,6 +4,7 @@ import {PlantMesh} from './plant-mesh.js';
 import {buildSandWormAnatomy,SAND_WORM_PLATE_HINGE_RADIUS,SAND_WORM_MOUTH_Z} from './sand-worm-anatomy.js';
 import {CAVE_WORM_SEGMENTS,CAVE_WORM_CAPACITY} from './cave-sand-worms.js';
 import {createCreatureSurfaceMaps,applyCreatureSurface} from './creature-materials.js';
+import {WormContinuousBody} from './worm-continuous-body.js';
 const X=new THREE.Vector3(1,0,0),Z=new THREE.Vector3(0,0,1);
 /** Short plated ring with recessed dark joints, sized for small aquatic worms. */
 function miniRing(){
@@ -22,6 +23,7 @@ export class CaveSandWormRenderer{
   this.geometry=buildSandWormAnatomy();this.geometry.segment.dispose();this.geometry.segment=miniRing();
   this.maps=maps??createCreatureSurfaceMaps('scarred-armor',128);this.ownsMaps=!maps;
   this.material=applyCreatureSurface(new THREE.MeshStandardMaterial({color:0xd1c39b,vertexColors:true,roughness:.64}),this.maps,.3);this.material.userData.waterMedium='sulfuric';
+  this.undershell=new WormContinuousBody(CAVE_WORM_CAPACITY,CAVE_WORM_SEGMENTS,this.material,'mini-cave-worm-continuous-undershell');this.group.add(this.undershell.mesh);
   this.meshes={};const count=CAVE_WORM_CAPACITY;
   for(const [name,geometry]of Object.entries(this.geometry)){
    const mesh=new THREE.InstancedMesh(geometry,this.material,Math.max(1,count*(name==='segment'?CAVE_WORM_SEGMENTS-1:name==='plate'?4:1)));mesh.count=0;mesh.name=`mini-cave-worm-${name}`;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.meshes[name]=mesh;this.group.add(mesh);
@@ -34,9 +36,11 @@ export class CaveSandWormRenderer{
   this.group.visible=visible.length>0;
   const key=visible.map(w=>`${w.id}:${w.lifecycleAgeSeconds}:${w.lifecycleScale}:${w.lifecycleRevision??0}`).join(',');if(this.lastTime===world.elapsed&&this.visibility===key)return;this.lastTime=world.elapsed;this.visibility=key;
   let rings=0,heads=0,plates=0;
+  this.undershell.reset();
   const place=(mesh,index)=>{this.pose.updateMatrix();mesh.setMatrixAt(index,this.pose.matrix);};
   for(const worm of visible){
    const segments=worm.segments,radial=worm.widthMeters/2.3,spacing=worm.lengthMeters/(CAVE_WORM_SEGMENTS+1);
+   this.undershell.add(segments);
    for(let i=1;i<segments.length;i++){
     const p=segments[i],a=segments[i-1],b=segments[Math.min(segments.length-1,i+1)],taper=1-.78*(i/(segments.length-1))**2;
     const linkLength=Math.hypot(a.x-p.x,a.y-p.y,a.z-p.z)/25;
@@ -51,6 +55,7 @@ export class CaveSandWormRenderer{
    }
   }
   for(const [name,count]of Object.entries({segment:rings,head:heads,plate:plates})){const mesh=this.meshes[name];mesh.count=count;if(count){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}}
+  this.undershell.finish();
  }
- dispose(){if(this.disposed)return;this.disposed=true;Object.values(this.meshes).forEach(m=>m.dispose());Object.values(this.geometry).forEach(g=>g.dispose());this.material.dispose();if(this.ownsMaps)this.maps.dispose();this.group.removeFromParent();this.group.clear();}
+ dispose(){if(this.disposed)return;this.disposed=true;Object.values(this.meshes).forEach(m=>m.dispose());Object.values(this.geometry).forEach(g=>g.dispose());this.undershell.dispose();this.material.dispose();if(this.ownsMaps)this.maps.dispose();this.group.removeFromParent();this.group.clear();}
 }

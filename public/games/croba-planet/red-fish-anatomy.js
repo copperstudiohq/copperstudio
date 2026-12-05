@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { PlantMesh } from './plant-mesh.js';
+import {RED_FISH_FIN_LAYOUT,RED_FISH_FILAMENT_ROOTS,RED_FISH_FILAMENT_LENGTH,
+  RED_FISH_MODEL_LENGTH,RED_FISH_MODEL_CENTER,redFishLocalPoint} from './red-fish-body-layout.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const geometry = mesh => mesh.geometry({ normalizeHeight: false });
@@ -78,8 +80,8 @@ function skinHeight(body, y, z) {
   return height;
 }
 
-/** Original reference-drawing anatomy. Front is −Z, Y is up and the thin
- * cheeks face ±X. One metre spans the nose through the four filament tips.
+/** The original crescent head now leads a distinct, smoothly joined torso.
+ * Six lateral fins steer around the single recessed rear jet. Front is −Z.
  * @param {{mobile?:boolean}} [quality]
  */
 export function createRedFishAnatomy({ mobile = false } = {}) {
@@ -95,7 +97,8 @@ export function createRedFishAnatomy({ mobile = false } = {}) {
   outline.bezierCurveTo(-.25, -.32, -.22, -.36, -.13, -.35);
   outline.bezierCurveTo(.22, -.31, .34, -.13, .40, -.026);
   outline.bezierCurveTo(.393,-.028,.362,-.013,.345,-.015); outline.quadraticCurveTo(.33,0,.345,.015); outline.bezierCurveTo(.362,.013,.393,.028,.40,.026); outline.closePath();
-  const curves = mobile ? 12 : 20;
+  // Keep the same complete animal on phones; visibility budgets own scaling.
+  const curves = 16;
   let body = roundedCrescentBody(outline, curves);
   const pigment = [], red = new THREE.Color(0xb51b18), dark = new THREE.Color(0x781112), tint = new THREE.Color();
   const bp = body.attributes.position;
@@ -113,19 +116,19 @@ export function createRedFishAnatomy({ mobile = false } = {}) {
     const height = skinHeight(body, y, z), center = v(side * (height - .002), y, z); eyeCenters.push(center.toArray());
     // Red orbital folds partly cover a shallow black cornea. The eye's back
     // actually intersects the cheek rather than floating outside its face.
-    details.grid(mobile ? 10 : 14, mobile ? 3 : 4, (u, t) => {
+    details.grid(12,4, (u, t) => {
       const angle = u * Math.PI * 2, cross = t * Math.PI * 2;
       return v(side * (height + .001 + Math.sin(cross) * .003),
         y + Math.cos(angle) * (.029 + Math.cos(cross) * .003),
         z + Math.sin(angle) * (.028 + Math.cos(cross) * .003));
     }, 0x921917);
     eyes.ellipsoid(center, v(.013, .026, .025), 0x080f12,
-      { segments: mobile ? 10 : 16, rings: mobile ? 4 : 6 });
+      { segments:14,rings:5 });
     eyes.ellipsoid(center.clone().add(v(side * .0115, .007, -.006)), v(.0022, .0032, .0028), 0x718485,
       { segments: 6, rings: 3 });
   }
   // Narrow paired gill folds and a raised lip stay in the shared skin batch.
-  for (const side of [-1, 1]) for (let slit = 0; slit < (mobile ? 2 : 3); slit++) {
+  for (const side of [-1, 1]) for (let slit = 0; slit < 3; slit++) {
     const z = -.161 + slit * .017, points = [0, .5, 1].map(u => {
       const y = -.052 + u * .104, along = z + Math.sin(u * Math.PI) * .008;
       return v(side * (skinHeight(body, y, along) + .0008), y, along);
@@ -134,52 +137,86 @@ export function createRedFishAnatomy({ mobile = false } = {}) {
   }
   for (const side of [-1, 1]) details.tube([v(-.032, side * .025, -.392), v(0, side * .027, -.397), v(.032, side * .025, -.392)],
     .0025, 0xb51b18, 8);
+  // A long red mantle forms an actual torso behind the familiar head.
+  // It overlaps the neck volume, so turning cannot expose a detached seam.
+  details.ellipsoid(v(0,0,.38),v(.14,.16,.50),(u,t)=>
+    tint.setHex(0xa61e1a).lerp(dark,.12+.16*u+.035*Math.sin(t*Math.PI*8)).getHex(),{segments:20,rings:12});
+  // The rear siphon is a real open throat, not a painted spot or an extra fin.
+  details.grid(5,20,(u,t)=>{
+    const z=.81+u*.32,r=.045+.016*Math.sin(u*Math.PI)+.007*u;
+    return v(Math.cos(t*Math.PI*2)*r,Math.sin(t*Math.PI*2)*r,z);
+  },u=>tint.setHex(0xb72d24).lerp(dark,u*.25).getHex());
+  details.grid(4,20,(u,t)=>{
+    const z=1.13-u*.16,r=.039-u*.018;
+    return v(Math.cos(t*Math.PI*2)*r,Math.sin(t*Math.PI*2)*r,z);
+  },u=>tint.setHex(0x471015).lerp(new THREE.Color(0x11080b),u).getHex(),0,true);
+  details.grid(2,20,(u,t)=>{
+    const r=.039+u*.013;
+    return v(Math.cos(t*Math.PI*2)*r,Math.sin(t*Math.PI*2)*r,1.13);
+  },0x9c2522);
+  details.ellipsoid(v(0,0,.96),v(.022,.022,.009),0x11080b,{segments:12,rings:6});
   body = addSkinDetails(body, details);
-  // Two broad flexible fins occupy the crescent's open middle, with narrow
-  // attached bases and rounded tips, exactly as in the supplied side profile.
-  for (const side of [-1, 1]) fins.grid(mobile ? 8 : 12, mobile ? 4 : 6, (u, t) => {
-    const width = Math.sin(Math.PI * u) ** .55;
-    const ribs = Math.cos((t * 2 - 1) * Math.PI * 2) * .0025 * width;
-    return v(Math.sin(u * Math.PI) * side * (.012 + ribs), side * .083 + (t * 2 - 1) * .043 * width,
-      -.055 + u * .367);
-  }, u => tint.setHex(0x8d171b).lerp(new THREE.Color(0xc62f25), u * .7).getHex());
-  for (const side of [-1, 1]) for (const pair of [0, 1]) {
-    const root = v((pair - .5) * .025, side * (.285 + pair * .038), .18), steps = mobile ? 6 : 10;
+  for (const fin of RED_FISH_FIN_LAYOUT) fins.grid(10,6,(u,t)=>{
+    const spread=Math.sin(Math.PI*u),cross=t*2-1;
+    const root=v(...fin.root),tip=v(...fin.tip),point=root.lerp(tip,u);
+    // Broad pectoral membranes lie across XZ instead of standing upright like
+    // leaves. A rounded fan grows out of a wide hinge and sweeps into the tip.
+    const chord=.045*(1-u)**1.2+.095*spread**.7;
+    point.z+=cross*chord;point.y+=.004*spread*(1-cross*cross);
+    if(u===0){
+      // The torso tapers toward the head: inset the widened hinge edges into
+      // its actual ellipsoid rather than letting them float beside the skin.
+      const skin=.14*Math.sqrt(Math.max(0,1-(point.y/.16)**2-((point.z-.38)/.5)**2));
+      point.x=fin.side*Math.min(Math.abs(point.x),skin*.95);
+    }
+    return point;
+  },(u,t)=>tint.setHex(0x8d171b).lerp(new THREE.Color(0xc62f25),u*.7)
+    .multiplyScalar(.82+.18*(.5+.5*Math.cos(t*Math.PI*10+Math.sin(u*Math.PI)*.18))).getHex());
+  for (const [chain,index] of [0,2,3,5].entries()) {
+    const root=v(...RED_FISH_FIN_LAYOUT[index].tip),steps=8,side=Math.sign(root.x),pair=chain%2;
     const points = Array.from({ length: steps + 1 }, (_, i) => {
       const u = i / steps;
-      return root.clone().add(v(Math.sin(u * Math.PI * 3 + pair) * .010 * u,
-        side * Math.sin(u * Math.PI * 5 + pair * .7) * .014 * u, .40 * u));
+      return root.clone().add(v(Math.sin(u*Math.PI*3+pair)*.006*u,
+        side*Math.sin(u*Math.PI*5+pair*.7)*.008*u,.16*u));
     });
     filaments.tube(points, points.map((_, i) => .011 * (1 - i / steps) ** .7 + .0018),
-      u => tint.setHex(0xb02520).lerp(new THREE.Color(0xd43c2f), u * .45).getHex(), mobile ? 4 : 5);
+      u => tint.setHex(0xb02520).lerp(new THREE.Color(0xd43c2f), u * .45).getHex(), 6);
   }
   const result = { body, eyes: geometry(eyes), fins: geometry(fins), filaments: geometry(filaments) };
   for (const [name, g] of Object.entries(result)) {
-    g.name = `red-crescent-fish-${name}`;
+    g.name = `red-bodied-fish-${name}`;
     if (name === 'fins' || name === 'filaments') {
-      const p = g.attributes.position, weight = [], slope = [], start = name === 'fins' ? -.055 : .18;
-      const span = name === 'fins' ? .367 : .40;
+      const p = g.attributes.position, weight = [], slope = [];
       for (let i = 0; i < p.count; i++) {
-        const u = Math.max(0, Math.min(1, (p.getZ(i) - start) / span));
-        weight.push(u * u); slope.push(2 * u / span);
+        const fin=RED_FISH_FIN_LAYOUT[Math.floor(i/77)%6];
+        const u=name==='fins'?Math.floor(i/7)%11/10:0;
+        // Both the buried base and filament-bearing fin tip stay attached.
+        weight.push(Math.sin(Math.PI*u)**2);
+        slope.push(Math.PI*Math.sin(Math.PI*2*u)/Math.max(.01,fin.tip[2]-fin.root[2]));
       }
       g.setAttribute('fishWave', new THREE.Float32BufferAttribute(weight, 1));
       g.setAttribute('fishWaveSlope', new THREE.Float32BufferAttribute(slope, 1));
     }
     g.computeBoundingBox();
   }
-  const bounds = new THREE.Box3();
-  for (const g of Object.values(result)) bounds.union(g.boundingBox);
-  const length = bounds.max.z - bounds.min.z, center = (bounds.max.z + bounds.min.z) * .5;
+  const length=RED_FISH_MODEL_LENGTH,center=RED_FISH_MODEL_CENTER;
   for (const g of Object.values(result)) {
     g.translate(0, 0, -center).scale(1 / length, 1 / length, 1 / length);
     const slope = g.attributes.fishWaveSlope;
     if (slope) for (let i = 0; i < slope.count; i++) slope.setX(i, slope.getX(i) * length);
     g.computeBoundingBox(); g.computeBoundingSphere();
   }
-  const normalized = p => [p[0] / length, p[1] / length, (p[2] - center) / length];
+  const normalized = redFishLocalPoint;
   result.body.userData = { crescent: true, canonicalLengthMeters: 1, mouthNotch: true,
-    eyeCenters: eyeCenters.map(normalized), filamentRoots: [[-.01261,-.28755,.0957],[.01261,-.3259,.0957],[-.01261,.28755,.0957],[.01261,.3259,.0957]],
-    finRoots: [normalized([0, .083, -.055]), normalized([0, -.083, -.055])], finCount: 2 };
+    eyeCenters: eyeCenters.map(normalized), filamentRoots:RED_FISH_FILAMENT_ROOTS,
+    finRoots:RED_FISH_FIN_LAYOUT.map(fin=>normalized(fin.root)),finTips:RED_FISH_FIN_LAYOUT.map(fin=>normalized(fin.tip)),finCount:6,
+    jetCount:1,jetMouth:normalized([0,0,1.13]),jetBase:normalized([0,0,.81]),torso:true,
+    torsoCenter:normalized([0,0,.38]),torsoLength:1/length,filamentLength:RED_FISH_FILAMENT_LENGTH };
+  const weights=new Float32Array(result.body.attributes.position.count),positions=result.body.attributes.position;
+  for(let i=0;i<weights.length;i++){
+    const z=positions.getZ(i)*length+center,u=Math.max(0,Math.min(1,(z-.86)/.27));
+    weights[i]=u*u*(3-2*u);
+  }
+  result.body.setAttribute('fishJetWeight',new THREE.BufferAttribute(weights,1));
   return result;
 }

@@ -21,7 +21,7 @@ function swimmingMaterial(maps, clock, strength) {
     side: THREE.DoubleSide, forceSinglePass: true }), maps, .10);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { redFishTime: clock, redFishStrength: strength });
-    shader.vertexShader = `attribute float fishWave,fishWaveSlope;
+    shader.vertexShader = `attribute float fishWave,fishWaveSlope,fishThrust;
       uniform float redFishTime,redFishStrength;
       float redFishPhase(){
         #ifdef USE_INSTANCING
@@ -32,20 +32,42 @@ function swimmingMaterial(maps, clock, strength) {
       }
       ${shader.vertexShader}`
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        float fishPhase=redFishTime*1.8+redFishPhase();
+        float fishPhase=redFishTime*4.8+redFishPhase();
+        float fishActivity=.18+.82*fishThrust;
         float fishA=fishPhase+position.z*11.,fishB=fishPhase*.83+position.z*9.;
-        float fishDx=.018*(fishWaveSlope*sin(fishA)+fishWave*11.*cos(fishA))*redFishStrength;
-        float fishDy=.012*(fishWaveSlope*sin(fishB)+fishWave*9.*cos(fishB))*redFishStrength;
+        float fishDx=.018*(fishWaveSlope*sin(fishA)+fishWave*11.*cos(fishA))*redFishStrength*fishActivity;
+        float fishDy=.012*(fishWaveSlope*sin(fishB)+fishWave*9.*cos(fishB))*redFishStrength*fishActivity;
         objectNormal.z-=fishDx*objectNormal.x+fishDy*objectNormal.y;objectNormal=normalize(objectNormal);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed.x+=sin(fishA)*fishWave*.018*redFishStrength;
-        transformed.y+=sin(fishB)*fishWave*.012*redFishStrength;`);
+        transformed.x+=sin(fishA)*fishWave*.018*redFishStrength*fishActivity;
+        transformed.y+=sin(fishB)*fishWave*.012*redFishStrength*fishActivity;`);
   };
-  material.customProgramCacheKey = () => 'croba-red-crescent-fish-wave-v1';
+  material.customProgramCacheKey = () => 'croba-red-six-fin-wave-v2';
   return material;
 }
 
-/** Four shared batches draw all variants of the original crescent fish.
+/** One muscular rear siphon opens with the same swimming rhythm as the fins.
+ * It shares the body draw and existing wet skin; no jet particles or lights. */
+function jetMaterial(material,clock,strength){
+  const previous=material.onBeforeCompile.bind(material),key=material.customProgramCacheKey.bind(material);
+  material.onBeforeCompile=shader=>{
+    previous(shader);Object.assign(shader.uniforms,{redFishJetTime:clock,redFishJetStrength:strength});
+    shader.vertexShader=`attribute float fishJetWeight,fishThrust;
+      uniform float redFishJetTime,redFishJetStrength;
+      ${shader.vertexShader}`.replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+        float fishJetPhase=redFishJetTime*4.8;
+        #ifdef USE_INSTANCING
+          fishJetPhase+=instanceMatrix[3].x*.31+instanceMatrix[3].z*.17;
+        #endif
+        float fishJetScale=1.+fishJetWeight*(.04+.14*fishThrust)*sin(fishJetPhase)*redFishJetStrength;
+        objectNormal.xy/=fishJetScale;objectNormal=normalize(objectNormal);`)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.xy*=fishJetScale;');
+  };
+  material.customProgramCacheKey=()=>`${key()}|red-fish-single-siphon-v1`;
+  return material;
+}
+
+/** Four shared batches draw the eight-eye head, torso, six fins and rear jet.
  * Simulation coordinates use 25 units/metre and heading=atan2(vy,vx).
  */
 export class RedFishRenderer {
@@ -71,10 +93,14 @@ export class RedFishRenderer {
       appendages: swimmingMaterial(this.surfaceMaps.skin, this.clock, this.strength),
     };
     this.materials.tendrils = applyRedFishSkin(this.materials.body.clone(), true);
+    jetMaterial(this.materials.body,this.clock,this.strength);
     applyRedFishSkin(this.materials.body); applyRedFishSkin(this.materials.appendages);
     this.meshes = {};
     for (const [name, geometry] of Object.entries(this.geometry)) {
-      if (name !== 'eyes') geometry.setAttribute('fishAppearance', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity), 1).setUsage(THREE.DynamicDrawUsage));
+      if (name !== 'eyes') {
+        geometry.setAttribute('fishAppearance', new THREE.InstancedBufferAttribute(new Float32Array(this.capacity), 1).setUsage(THREE.DynamicDrawUsage));
+        geometry.setAttribute('fishThrust',new THREE.InstancedBufferAttribute(new Float32Array(this.capacity),1).setUsage(THREE.DynamicDrawUsage));
+      }
       const material = this.materials[name === 'body' || name === 'eyes' ? name : 'appendages'];
       const mesh = new THREE.InstancedMesh(geometry, material, this.capacity);
       mesh.name = `red-fish-${name}`; mesh.count = 0; mesh.visible = false;
@@ -87,6 +113,7 @@ export class RedFishRenderer {
     this.candidatePool=Array.from({length:this.capacity},()=>({animal:null,distance:0}));this.candidates=[];
     this.meshList=Object.values(this.meshes);this.meshEntries=Object.entries(this.meshes);
     this.appearanceAttributes=[this.geometry.body.attributes.fishAppearance,this.geometry.fins.attributes.fishAppearance];
+    this.thrustAttributes=[this.geometry.body.attributes.fishThrust,this.geometry.fins.attributes.fishThrust];
   }
 
   validate(fish) {
@@ -141,14 +168,18 @@ export class RedFishRenderer {
       for (const mesh of this.meshList) mesh.setMatrixAt(index, this.pose.matrix);
       const appearance=redFishAppearance(animal);
       for (const attribute of this.appearanceAttributes) attribute.setX(index,appearance);
+      const speed=Math.hypot(animal.vx??0,animal.vy??0,animal.vz??0);
+      const thrust=animal.squidHeldBy||!Number.isFinite(speed)?0:Math.min(1,speed/15);
+      for(const attribute of this.thrustAttributes)attribute.setX(index,thrust);
     }
     this.group.visible = this.selected.length > 0;
     this.tendrils.finish();
     for (const attribute of this.appearanceAttributes) uploadAttributePrefix(attribute,this.selected.length);
+    for (const attribute of this.thrustAttributes) uploadAttributePrefix(attribute,this.selected.length);
     for (const [name, mesh] of this.meshEntries) {
       mesh.count = this.selected.length; mesh.visible = mesh.count > 0;uploadAttributePrefix(mesh.instanceMatrix,mesh.count);
       if (mesh.count) {
-        updateInstancedWindBounds(mesh, name === 'fins' || name === 'filaments' ? .018 : 0, 0);
+        updateInstancedWindBounds(mesh, name === 'fins' || name === 'filaments' ? .018 : name==='body'?.008:0, 0);
         if (name === 'fins' || name === 'filaments') mesh.boundingSphere.radius += .012 * maximumLength;
       }
     }

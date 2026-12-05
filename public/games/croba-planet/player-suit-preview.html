@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explorer suit · Croba Planet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1c28;color:#edf4f3;font:16px/1.5 system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh;touch-action:none}header,footer{position:fixed;left:0;right:0;padding:20px 24px;z-index:2;pointer-events:none}header{top:0;background:linear-gradient(#0b1c28f5,transparent)}footer{bottom:0;background:linear-gradient(transparent,#0b1c28ee)}h1{font-size:clamp(23px,3vw,32px);margin:0}p{margin:5px 0;color:#b9cdd5}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;pointer-events:auto}button,a{font:inherit;border:1px solid #6b8c9a;background:#132f3de8;color:#f2f7f6;padding:8px 13px;border-radius:8px;cursor:pointer;text-decoration:none}button[aria-pressed=true]{background:#356070;border-color:#acc8d1}button:focus-visible,a:focus-visible{outline:3px solid #e8ad7b;outline-offset:3px}#error{color:#ffb6a5}@media(max-width:600px){header,footer{padding:14px}button,a{font-size:14px;padding:7px 10px}}
+</style></head><body>
+<header><h1>CROBA PLANET · Explorer suit</h1><p id="subtitle">Insulated pressure suit · sealed helmet · expedition equipment</p>
+<div class="controls"><button id="front">Front</button><button id="back">Back</button><button id="walk" aria-pressed="false">Walk</button><a id="view" href="?view=first-person">First-person view</a><a id="shipmate" href="?view=shipmate">Shipmate</a><a id="cockpit" href="?view=cockpit">Cockpit</a><button id="tool" hidden aria-pressed="false">Hold hammer</button><a href="./">Play Croba</a></div></header>
+<canvas id="model" aria-label="The actual Croba explorer player model"></canvas>
+<footer><p id="status" role="status">Preparing the suit…</p><p id="hint">Drag to turn the model. Animation pauses when hidden.</p><p id="error" role="alert"></p></footer>
+<script type="module">
+import * as THREE from './vendor/three.module.js';
+import {createPlayerSuitModel} from './player-suit-model.js';
+import {createPlayerSuitAnimator} from './player-body-renderer.js';
+const canvas=document.querySelector('#model'),status=document.querySelector('#status'),walk=document.querySelector('#walk');
+const firstPerson=new URLSearchParams(location.search).get('view')==='first-person';
+const shipmate=new URLSearchParams(location.search).get('view')==='shipmate';
+const cockpit=new URLSearchParams(location.search).get('view')==='cockpit';
+let renderer,scene,camera,model,pose,gameScene,openingFlight,world,frame=0,last=0,clock=0,walking=false,turn=.46,drag=null,holding=false,disposed=false;
+const owned=[];
+function studioEnvironment(){
+  const faces=Array.from({length:6},(_,i)=>{const face=document.createElement('canvas');face.width=face.height=64;const ctx=face.getContext('2d');
+    ctx.fillStyle=i===2?'#9caebd':i===3?'#1a2631':'#4b6478';ctx.fillRect(0,0,64,64);
+    if(i!==3){ctx.fillStyle='#d5e0e6';ctx.fillRect(10,4,10,48);ctx.fillStyle='#7fa0b0';ctx.fillRect(40,8,7,40);}return face;});
+  const texture=new THREE.CubeTexture(faces);texture.colorSpace=THREE.SRGBColorSpace;texture.needsUpdate=true;owned.push(texture);return texture;
+}
+function resize(){
+  if(disposed)return;
+  if(gameScene){gameScene.resize();draw();return;}
+  if(!renderer)return;const width=innerWidth,height=innerHeight;renderer.setSize(width,height,false);camera.aspect=width/height;
+  if(openingFlight){camera.updateProjectionMatrix();draw();return;}
+  camera.position.set(0,1.02,Math.max(3.85,2.4/camera.aspect));camera.lookAt(0,1.02,0);camera.updateProjectionMatrix();draw();
+}
+function draw(){
+  if(disposed||document.hidden)return;
+  if(openingFlight){
+    openingFlight.update(clock,{aspect:innerWidth/innerHeight});renderer.render(scene,camera);
+    status.textContent=cockpit?'Your flight deck · molded panels, flight instruments and a left steering yoke':clock>=8?'Your shipmate reaches the cloak switch':'Your shipmate · seated in the same explorer suit';
+    status.dataset.model=JSON.stringify({view:cockpit?'cockpit':'shipmate',time:clock,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});return;
+  }
+  if(gameScene){
+    world.elapsed=clock;gameScene.setLook(0,-1.22);gameScene.draw(world,clock,walking?1/30:0,walking);
+    status.textContent=`${walking?'Walking':'Standing'} · ${holding?'Holding a broken hammer':'Looking down at your suit'}`;
+    status.dataset.model=JSON.stringify({view:'first-person',bodyVisible:gameScene.playerBody?.group.visible,holding:gameScene.heldItems?.group.visible,calls:gameScene.renderer.info.render.calls});return;
+  }
+  model.rotation.y=turn;pose({phase:clock*7,blend:Number(walking),breath:walking?clock:0});renderer.render(scene,camera);
+  status.textContent=walking?'Walking · articulated suit joints':'Explorer suit · drag to inspect';
+  status.dataset.model=JSON.stringify({view:'full',height:model.userData.height,eyeHeight:model.userData.eyeHeight,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
+}
+function loop(now){if(!walking||document.hidden||disposed)return;if(now-last>=1000/30){last=now;clock+=1/30;if((shipmate&&clock>=11)||(cockpit&&clock>=4)){clock=cockpit?4:11;pause();}draw();}if(walking)frame=requestAnimationFrame(loop);}
+function pause(){walking=false;cancelAnimationFrame(frame);walk.textContent=cockpit?'Play cruise':shipmate?'Play reach':'Walk';walk.setAttribute('aria-pressed','false');}
+function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);gameScene?.dispose();openingFlight?.dispose();model?.dispose();owned.forEach(item=>item.dispose());renderer?.dispose();}
+walk.onclick=()=>{if(walking){pause();draw();return;}if(shipmate)clock=6;if(cockpit)clock=0;walking=true;walk.textContent='Pause';walk.setAttribute('aria-pressed','true');last=0;frame=requestAnimationFrame(loop);};
+document.querySelector('#front').onclick=()=>{if(shipmate||cockpit){pause();clock=cockpit?0:6;}else turn=0;draw();};document.querySelector('#back').onclick=()=>{if(shipmate||cockpit){pause();clock=cockpit?25:9;}else turn=Math.PI;draw();};
+canvas.onpointerdown=event=>{if(firstPerson||shipmate||cockpit)return;drag={x:event.clientX,turn};canvas.setPointerCapture(event.pointerId);};
+canvas.onpointermove=event=>{if(!drag)return;turn=drag.turn+(event.clientX-drag.x)*.012;draw();};canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else draw();});window.addEventListener('resize',resize);window.addEventListener('pagehide',dispose,{once:true});
+try{
+  if(firstPerson){
+    const [{Scene},{createWorld}]=await Promise.all([import('./scene.js'),import('./world.js')]);world=createWorld();
+    world.quickSlots=[null,null,null,null,null];world.activeQuickSlot=0;gameScene=new Scene(canvas,{previewNoFog:true});gameScene.playing=true;
+    document.querySelector('#front').hidden=document.querySelector('#back').hidden=true;
+    document.querySelector('#subtitle').textContent='Your visible body and matching equipment grip';document.querySelector('#hint').textContent='The same body and gloves used while exploring Croba.';
+    const view=document.querySelector('#view');view.href='./player-suit-preview.html';view.textContent='Full suit';
+    const tool=document.querySelector('#tool');tool.hidden=false;tool.onclick=()=>{holding=!holding;world.quickSlots[0]=holding?'broken-hammer':null;world.inventory['broken-hammer']=1;tool.setAttribute('aria-pressed',String(holding));draw();};
+  }else if(shipmate||cockpit){
+    const {OpeningFlight}=await import('./opening-flight.js');
+    renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.4));renderer.outputColorSpace=THREE.SRGBColorSpace;
+    openingFlight=new OpeningFlight();scene=openingFlight.scene;camera=openingFlight.camera;clock=cockpit?0:9;
+    document.querySelector('#subtitle').textContent=cockpit?'The flight deck from the opening scene':'Your companion wears the same expedition suit';document.querySelector('#hint').textContent='The actual cockpit and seated characters from the opening.';
+    document.querySelector('#front').textContent=cockpit?'Cruising':'Seated';document.querySelector('#back').textContent=cockpit?'Harness view':'At the switch';walk.textContent=cockpit?'Play cruise':'Play reach';
+    if(cockpit){document.querySelector('h1').textContent='CROBA PLANET · Cockpit';document.querySelector('#cockpit').hidden=true;}
+    document.querySelector('#shipmate').hidden=true;const view=document.querySelector('#view');view.href='./player-suit-preview.html';view.textContent='Full suit';
+  }else{
+    renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.4));
+    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
+    scene=new THREE.Scene();scene.background=new THREE.Color(0x102632);scene.environment=studioEnvironment();scene.environmentIntensity=.65;
+    scene.add(new THREE.HemisphereLight(0xe4f1ff,0x263344,2));
+    const key=new THREE.DirectionalLight(0xffeddb,3.2);key.position.set(2,4,4);scene.add(key);
+    const rim=new THREE.DirectionalLight(0x79c4f0,2.3);rim.position.set(-2,3,-3);scene.add(rim);
+    const floorGeo=new THREE.CircleGeometry(1.25,64),floorMaterial=new THREE.MeshStandardMaterial({color:0x172d38,roughness:.82});owned.push(floorGeo,floorMaterial);
+    const floor=new THREE.Mesh(floorGeo,floorMaterial);floor.rotation.x=-Math.PI/2;floor.position.y=-.012;scene.add(floor);
+    camera=new THREE.PerspectiveCamera(36,1,.04,30);model=createPlayerSuitModel();pose=createPlayerSuitAnimator(model);scene.add(model);
+  }
+  resize();
+}catch(error){dispose();status.textContent='The suit preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba suit preview:',error);}
+</script></body></html>

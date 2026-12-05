@@ -68,7 +68,7 @@ const notes={
   habitat:'Violet Spruce Forest',
  },
  'red-fish':{
-  description:'A slimy crescent-shaped fish with a small mouth, eight dark eyes and flexible fin tendrils. Small red fish, gray-marked relatives and slow giants gather above orange grass and the pale Shell Field shelf. Purple-glowing relatives live in the open Blue Ocean.',
+  description:'A slimy eight-eyed fish with a crescent head, rounded body, six side fins and one rear jet. Four fins trail delicate tendrils. Red fish, gray-marked relatives and slow giants gather over orange grass and Shell Field; purple-glowing relatives live in the Blue Ocean.',
   fieldNote:'All four variants breed with their own kind and habitat. Their small young inherit the same colors and fin tendrils. These fish do not attack; glowing relatives stay in the open Blue Ocean.',
   disposition:'Peaceful swimmer',
   habitat:'Starter waters · Orange Grass Field · Shell Field · Blue Ocean',
@@ -97,6 +97,11 @@ const notes={
   description:'An enormous deep-blue swimmer with mottled skin, a rounded whale-like forehead and long toothed jaws. Six muscular fins, a sweeping tail and rear jet siphons drive fast charges. Tiny cyan eyes and luminous specks reveal its outline in the open water.',
   fieldNote:'Each Blue Ocean visit has a 30% chance of an encounter. It investigates movement, circles and commits to fast biting passes. Escaping past the ocean border always draws its attention. Leave the Blue Ocean to make it retreat.',
   disposition:'Open-water predator',habitat:'Blue Ocean water · beyond the ocean border',
+ },
+ 'flower-slug':{
+  description:'A soft, dark-blue and dark-green crawler with a tall head, three watchful eyes and a fleshy red crown that mimics a flower. Its face has no visible mouth.',
+  fieldNote:'The first Root-Fig garden beyond the arch shelters slugs from sulfur worms. When this refuge becomes crowded, one grown resident crawls to an exposed cactus patch. Live-born babies grow to one metre tall; eaten slugs return to their settled garden after 90 seconds.',
+  disposition:'Peaceful grazer',habitat:'Sulfuric Land · Root-Fig gardens',
  },
 };
 

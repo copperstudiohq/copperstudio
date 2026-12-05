@@ -131,9 +131,9 @@
               stroke-linecap="round"
             />
           </svg></button
-        ><button id="backpack-toggle" class="icon-button text-control" title="Backpack (I)" aria-label="Open backpack">BAG</button><button id="crafting-toggle" class="icon-button text-control" title="Crafting (K)" aria-label="Open crafting">CRAFT</button><button id="building-toggle" class="icon-button text-control" title="Build menu (V)" aria-label="Open build menu">BUILD</button><button id="saves-toggle" class="icon-button text-control" aria-label="Saved expeditions">SAVES</button><button id="bestiary-toggle" class="icon-button bestiary-toggle" aria-label="Open bestiary, 0 of 17 creatures identified" aria-controls="bestiary" aria-expanded="false" title="Bestiary (B)">
+        ><button id="backpack-toggle" class="icon-button text-control" title="Backpack (I)" aria-label="Open backpack">BAG</button><button id="crafting-toggle" class="icon-button text-control" title="Crafting (K)" aria-label="Open crafting">CRAFT</button><button id="building-toggle" class="icon-button text-control" title="Build menu (V)" aria-label="Open build menu">BUILD</button><button id="saves-toggle" class="icon-button text-control" aria-label="Saved expeditions">SAVES</button><button id="bestiary-toggle" class="icon-button bestiary-toggle" aria-label="Open bestiary, 0 of 18 creatures identified" aria-controls="bestiary" aria-expanded="false" title="Bestiary (B)">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h11a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4V4Zm0 12c0-2 2-3 4-3h11M9 5v8" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m12 9 2-2 2 2-2 2-2-2Z" fill="currentColor"/></svg>
-          <span id="bestiary-badge" class="bestiary-badge" aria-hidden="true">0/17</span>
+          <span id="bestiary-badge" class="bestiary-badge" aria-hidden="true">0/18</span>
         </button><button id="mobile-map-toggle" class="icon-button text-control" aria-label="Open expedition map" aria-controls="map-panel" aria-expanded="false">MAP</button></div><button id="mobile-tools-toggle" class="mobile-tools-toggle icon-button text-control" type="button" aria-label="Open tools" aria-controls="mobile-tools-panel" aria-expanded="false">TOOLS</button><button
           id="pause"
           class="icon-button hidden"
@@ -353,8 +353,8 @@
         <div class="eyebrow">CROBA FIELD NOTES</div>
         <h2 id="bestiary-title">Life on Croba.</h2>
         <p id="bestiary-intro">A field guide to the lives around you. Approach within 10 m to record a species and reveal its field notes.</p>
-        <div class="bestiary-summary"><span id="bestiary-progress">0 of 17 creatures identified</span><span>10 m AUTOLOG</span></div>
-        <div id="bestiary-meter" class="bestiary-meter" role="progressbar" aria-label="Species identified" aria-valuemin="0" aria-valuemax="17" aria-valuenow="0"><i id="bestiary-meter-fill"></i></div>
+        <div class="bestiary-summary"><span id="bestiary-progress">0 of 18 creatures identified</span><span>10 m AUTOLOG</span></div>
+        <div id="bestiary-meter" class="bestiary-meter" role="progressbar" aria-label="Species identified" aria-valuemin="0" aria-valuemax="18" aria-valuenow="0"><i id="bestiary-meter-fill"></i></div>
       </div>
       <div class="bestiary-tools">
         <label class="bestiary-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="bestiary-search" type="search" aria-label="Search identified creatures" placeholder="Search your field notes…" autocomplete="off" spellcheck="false"/></label>
@@ -460,7 +460,7 @@
         <article id="catalog-arctic-squid" class="bestiary-card locked" aria-labelledby="catalog-arctic-squid-name">
           <div class="bestiary-art">
             <span class="bestiary-index">SPECIMEN 09</span><span id="catalog-arctic-squid-disposition" class="bestiary-status">Unrecorded</span>
-            <img src="./bestiary-models/arctic-squid.png" width="280" height="160" alt="" aria-hidden="true" loading="lazy" decoding="async"/>
+            <img src="./bestiary-models/arctic-squid.png?v=242" width="280" height="160" alt="" aria-hidden="true" loading="lazy" decoding="async"/>
             <span id="catalog-arctic-squid-size" class="bestiary-size">???</span>
           </div>
           <div class="bestiary-card-copy">
@@ -496,7 +496,7 @@
         <article id="catalog-red-fish" class="bestiary-card locked" aria-labelledby="catalog-red-fish-name">
           <div class="bestiary-art">
             <span class="bestiary-index">SPECIMEN 12</span><span id="catalog-red-fish-disposition" class="bestiary-status">Unrecorded</span>
-            <img src="./bestiary-models/red-fish.png" width="280" height="160" alt="" aria-hidden="true" loading="lazy" decoding="async"/>
+            <img src="./bestiary-models/red-fish.png?v=243" width="280" height="160" alt="" aria-hidden="true" loading="lazy" decoding="async"/>
             <span id="catalog-red-fish-size" class="bestiary-size">???</span>
           </div>
           <div class="bestiary-card-copy">
@@ -565,9 +565,21 @@
             <div class="bestiary-note"><span>FIELD OBSERVATION</span><p id="catalog-ocean-hunter-note">Field notes unlock after a close encounter.</p></div>
           </div>
         </article>
+        <article id="catalog-flower-slug" class="bestiary-card locked" aria-labelledby="catalog-flower-slug-name">
+          <div class="bestiary-art">
+            <span class="bestiary-index">SPECIMEN 18</span><span id="catalog-flower-slug-disposition" class="bestiary-status">Unrecorded</span>
+            <img src="./bestiary-models/flower-slug.png" width="280" height="160" alt="" aria-hidden="true" loading="lazy" decoding="async"/>
+            <span id="catalog-flower-slug-size" class="bestiary-size">???</span>
+          </div>
+          <div class="bestiary-card-copy">
+            <span id="catalog-flower-slug-habitat" class="bestiary-habitat">AWAITING ENCOUNTER</span><h3 id="catalog-flower-slug-name">Unidentified creature</h3>
+            <p id="catalog-flower-slug-description">Approach within 10 m to automatically identify this creature.</p>
+            <div class="bestiary-note"><span>FIELD OBSERVATION</span><p id="catalog-flower-slug-note">Field notes unlock after a close encounter.</p></div>
+          </div>
+        </article>
         <div id="bestiary-empty" class="bestiary-empty" hidden><h3>No field notes found.</h3><p>Try a different search, or return to all species.</p><button id="bestiary-clear" type="button">Clear filters</button></div>
       </div>
-      <div class="bestiary-footer"><p id="bestiary-results" role="status" aria-live="polite">17 of 17 entries shown</p><button id="bestiary-back" class="primary-button">Back to Croba <span aria-hidden="true">↗</span></button></div>
+      <div class="bestiary-footer"><p id="bestiary-results" role="status" aria-live="polite">18 of 18 entries shown</p><button id="bestiary-back" class="primary-button">Back to Croba <span aria-hidden="true">↗</span></button></div>
     </dialog>
     <div id="quick-slots" class="quick-slots" role="group" aria-label="Five quick slots"><button id="quick-slot-0" type="button" aria-label="Quick slot 1"><kbd>1</kbd><span id="quick-slot-icon-0"></span><small id="quick-slot-count-0"></small></button><button id="quick-slot-1" type="button" aria-label="Quick slot 2"><kbd>2</kbd><span id="quick-slot-icon-1"></span><small id="quick-slot-count-1"></small></button><button id="quick-slot-2" type="button" aria-label="Quick slot 3"><kbd>3</kbd><span id="quick-slot-icon-2"></span><small id="quick-slot-count-2"></small></button><button id="quick-slot-3" type="button" aria-label="Quick slot 4"><kbd>4</kbd><span id="quick-slot-icon-3"></span><small id="quick-slot-count-3"></small></button><button id="quick-slot-4" type="button" aria-label="Quick slot 5"><kbd>5</kbd><span id="quick-slot-icon-4"></span><small id="quick-slot-count-4"></small></button><button id="mobile-slots-toggle" class="mobile-slots-toggle" type="button" aria-label="Show all five quick slots" aria-controls="quick-slots" aria-expanded="false">⋯</button></div>
     <p id="equipped-hint" role="status" hidden></p>
@@ -720,7 +732,7 @@
         The expanded world is twice as wide and twice as tall. The forest reaches
         the eastern and southern stone borders, with clear weather, purple grass,
         and woodland hills. The low beach still leads onto the inland trail. Your field log
-        still has three discoveries. The bestiary records seventeen creature species.
+        still has three discoveries. The bestiary records eighteen creature species.
         Six bark-skinned Tree Stalkers hide among the spruce. Each creeps toward you
         after spotting you, then sprints when it closes within 10 m. Break its
         sight behind terrain or reach water to escape.

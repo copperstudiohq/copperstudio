@@ -34,12 +34,18 @@ const views=[
   {id:'ice-border',name:'Arctic border · fractured glacier cliffs',x:-6150,y:-1168,z:16,surface:true,target:{x:-7000,y:-1060,z:330}},
   {id:'ice-border-close',name:'Arctic border · blue calving crevices',x:-6620,y:-1168,z:60,surface:true,target:{x:-6970,y:-1140,z:300}},
   {id:'ice-border-underwater',name:'Arctic border · submerged glacier foot',x:-6700,y:-1168,z:-170,target:{x:-6950,y:-1168,z:-90}},
+  {id:'ice-islands',name:'Ice islands · sculpted blue-ice faces',x:-4825,y:-790,z:-112,target:{x:-5030,y:-850,z:-45}},
+  {id:'ice-islands-lip',name:'Ice islands · rounded eroded waterline',x:-4880,y:-1020,z:-85,target:{x:-5010,y:-1040,z:-25}},
+  {id:'ice-islands-small',name:'Small ice islands · broken shelves and melt pockets',x:440,y:55,z:-80,target:{x:315,y:35,z:-30}},
+  {id:'ice-islands-surface',name:'Ice islands · rounded irregular shores',x:420,y:205,z:12,surface:true,target:{x:275,y:70,z:10}},
   {id:'sulfur-gate',name:'Sulfuric Land · entrance in the orange cliffs',x:6100,y:-10750,z:-25,surface:true,target:{x:6100,y:-11310,z:85}},
   {id:'sulfur-gate-close',name:'Sulfuric Land · fractured rock shoulders',x:6410,y:-10930,z:-25,surface:true,target:{x:6100,y:-11315,z:80}},
   {id:'sulfur-gate-back',name:'Sulfuric Land · looking through the cliff passage',x:6100,y:-11820,sulfur:true,lift:20,target:{x:6100,y:-11470,z:95}},
   {id:'sulfur-gate-hills',name:'Sulfuric Land · front rock hills around the entrance',x:6450,y:-10150,z:16,surface:true,target:{x:6100,y:-11220,z:130}},
   {id:'sulfur-cave-mouth',name:'Sulfuric Land · through the hill passage',x:6100,y:-11120,z:-25,surface:true,target:{x:6100,y:-11310,z:105}},
-  {id:'sulfur-west',name:'Sulfuric Land · western mineral hills',x:-1700,y:-16900,sulfur:true,lift:45,target:{x:-3500,y:-17600,z:120}},
+  {id:'sulfur-west',name:'Sulfuric Land · western mineral plain',x:-1700,y:-16900,sulfur:true,lift:45,target:{x:-3500,y:-17600,z:120}},
+  {id:'sulfur-geysers',name:'Sulfuric Land · western geyser ponds',x:-4420,y:-16850,sulfur:true,lift:140,target:{x:-4800,y:-17300,z:55}},
+  {id:'root-fig',name:'Root-Fig refuge · sheltered slugs near the arch',x:5740,y:-12800,z:85,surface:true,target:{x:5740,y:-12966,z:80}},
   {id:'sulfur-taper',name:'Sulfuric Land · narrowing western cape',x:-6800,y:-17400,sulfur:true,lift:65,target:{x:-7500,y:-17500,z:130}},
   {id:'salt-west',name:'Salt Cave · western terminal chamber',x:-7000,y:-17400,z:-550,yaw:Math.PI/2,pitch:-.05},
   {id:'salt-vault',name:'Salt Cave · hundred-meter western vault',x:-2300,y:-17300,z:-950,yaw:-.90,pitch:-.16},
@@ -78,7 +84,7 @@ function draw(dt=0){
   // Read-only diagnostics allow native browser QA without injected app actions.
   status.dataset.render=JSON.stringify({time:scene.clock,calls:scene.renderer.info.render.calls,triangles:scene.renderer.info.render.triangles,
     surfaces:'original sand and stone',fog:scene.scene.fog.density,lamp:scene.diveLight.intensity,
-    textures:scene.renderer.info.memory.textures,pixels:scene.renderer.domElement.width*scene.renderer.domElement.height,rescueAge,droneVisible:scene.rescueDrone?.group.visible??false,dronePhase:scene.rescueDrone?.phase??null});
+    textures:scene.renderer.info.memory.textures,pixels:scene.renderer.domElement.width*scene.renderer.domElement.height,kelpClumps:world.arcticGardens?.kelp?.length??0,rescueAge,droneVisible:scene.rescueDrone?.group.visible??false,dronePhase:scene.rescueDrone?.phase??null});
 }
 function prepareRescue(offset=0){
   world=createWorld();
@@ -150,6 +156,6 @@ document.querySelector('#climb').onclick=()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('resize',()=>{if(scene&&world){scene.resize();draw();}});
 window.addEventListener('pagehide',()=>{stop();scene?.dispose();},{once:true});
-try{world=createWorld();scene=new Scene(document.querySelector('#world'),{onInvalidate:()=>{if(scene&&world&&!animating&&!document.hidden)draw();}});scene.setRenderDistance(80);viewpoint();}
+try{world=createWorld();scene=new Scene(document.querySelector('#world'),{previewNoFog:true,onInvalidate:()=>{if(scene&&world&&!animating&&!document.hidden)draw();}});scene.setRenderDistance(80);viewpoint();}
 catch(error){status.textContent='The preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba underwater preview:',error);}
 </script></body></html>

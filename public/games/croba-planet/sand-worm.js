@@ -2,6 +2,7 @@ import {getSaltCave} from './salt-cave.js';
 import {SULFURIC_LAND,getSulfuricGround,isSulfuricLand} from './sulfuric-biome.js';
 import {EYE_HEIGHT} from './terrain.js';
 import {WORM_NURSERY} from './wildlife-lifecycle-data.js';
+import {claimWormSlug,getWormSlugPrey,releaseWormSlug,eatWormSlug,WORM_SLUG_FEEDING_COOLDOWN_SECONDS} from './sand-worm-prey.js';
 
 export const SAND_WORM_LENGTH_METERS=100;
 export const SAND_WORM_WIDTH_METERS=9;
@@ -98,6 +99,10 @@ export function notifySandWormJump(world){
   let alerted=false;
   for(const worm of world.sandWorms??[]){
     if(!available(worm)||wormScale(worm)<.99)continue;
+    if(worm.preySlugId){
+      releaseWormSlug(world,worm);worm.behavior='hunting';
+      const rt=runtimes.get(worm);if(rt){rt.modeTime=0;rt.attack=null;rt.preyCooldownUntil=rt.time+12;}
+    }
     alerted=true;
     worm.huntUntil=world.elapsed+45;worm.target={x:p.x,y:p.y};
     if(worm.behavior==='patrol'||worm.behavior==='searching')worm.behavior='hunting';
@@ -106,7 +111,7 @@ export function notifySandWormJump(world){
 }
 
 export function clearSandWormHunt(world){
-  for(const worm of world.sandWorms??[]){worm.huntUntil=0;worm.target=null;worm.behavior='recovering';const rt=runtimes.get(worm);if(rt)rt.modeTime=0;}
+  for(const worm of world.sandWorms??[]){releaseWormSlug(world,worm);worm.huntUntil=0;worm.target=null;worm.behavior='recovering';const rt=runtimes.get(worm);if(rt){rt.modeTime=0;rt.preyCooldownUntil=rt.time+12;}}
   world.wormRumble=0;world.sandWormThreat={active:false,distance:Infinity,message:''};
 }
 
@@ -122,7 +127,7 @@ function runtime(worm,time){
   }
   const head=trail[0],ahead=sampleSandWormPoint(time+.02,0,{},worm.routeOffset??0,scale);
   rt={time,scale,accumulator:0,trail,distance,head:{...head},heading:Math.atan2(ahead.y-head.y,ahead.x-head.x),cursor:time*SPEED+(worm.routeOffset??0),
-    modeTime:0,outsideTime:0,attack:null,player:null};runtimes.set(worm,rt);return rt;
+    modeTime:0,outsideTime:0,attack:null,player:null,nextPreySearch:time,preyCooldownUntil:0,preyEatUntil:0};runtimes.set(worm,rt);return rt;
 }
 
 function record(rt){
@@ -159,12 +164,22 @@ function huntStep(world,worm,rt){
     rt.outsideTime=0;
   }else rt.outsideTime+=STEP;
   rt.player=p?{x:p.x,y:p.y}:null;
-  if(rt.outsideTime>4){worm.huntUntil=0;worm.target=null;}
-  if((worm.huntUntil<=rt.time||rt.outsideTime>4)&&worm.behavior!=='patrol'&&worm.behavior!=='recovering'&&worm.behavior!=='striking'){
+  if(rt.outsideTime>4){worm.huntUntil=0;if(!worm.preySlugId)worm.target=null;}
+  let prey=getWormSlugPrey(world,worm);
+  if(worm.preySlugId&&(!prey||worm.preyHuntUntil<=rt.time||worm.huntUntil>rt.time)){
+    releaseWormSlug(world,worm);prey=null;
+  }
+  if(!prey&&worm.huntUntil<=rt.time&&worm.behavior==='patrol'&&rt.time>=rt.nextPreySearch&&rt.time>=rt.preyCooldownUntil){
+    rt.nextPreySearch=rt.time+1;
+    prey=claimWormSlug(world,worm,head);
+    if(prey){worm.preyHuntUntil=rt.time+45;worm.behavior='hunting';rt.modeTime=0;}
+  }
+  if(prey&&worm.behavior==='hunting')worm.target=boundedTarget(prey);
+  if(!prey&&(worm.huntUntil<=rt.time||rt.outsideTime>4)&&worm.behavior!=='patrol'&&worm.behavior!=='recovering'&&worm.behavior!=='striking'){
     worm.target=null;worm.huntUntil=0;worm.behavior='recovering';rt.modeTime=0;
   }
   if(worm.behavior==='recovering'&&rt.modeTime>4){
-    worm.behavior=worm.huntUntil>rt.time&&inside?'hunting':'patrol';rt.modeTime=0;
+    worm.behavior=prey||worm.huntUntil>rt.time&&inside?'hunting':'patrol';rt.modeTime=0;
     let best=Infinity;for(const point of arc){const sample=route(point.t),d=Math.hypot(head.x-sample.x,head.y-sample.y);if(d<best){best=d;rt.cursor=point.distance;}}
   }
   let target=worm.target,speed=worm.behavior==='patrol'?SPEED:450,offset=-200;
@@ -172,14 +187,14 @@ function huntStep(world,worm,rt){
     rt.cursor+=SPEED*STEP;target=routeAtDistance(rt.cursor+400,{});
     const phase=wrap(rt.time+(worm.routeOffset??0)/SPEED,SAND_WORM_PERIOD);offset+=phase>=11&&phase<=24?800*Math.sin((phase-11)/13*Math.PI):0;
   }
-  if(worm.behavior==='hunting'&&target&&distance<1500&&head.z<(getSulfuricGround(head.x,head.y)??0)-130){
-    worm.behavior='windup';rt.modeTime=0;rt.attack={target:boundedTarget(target)};
+  if(worm.behavior==='hunting'&&target&&(prey?Math.hypot(head.x-prey.x,head.y-prey.y):distance)<1500&&head.z<(getSulfuricGround(head.x,head.y)??0)-130){
+    worm.behavior='windup';rt.modeTime=0;rt.attack={target:boundedTarget(target),kind:prey?'slug':'player'};
   }
   if(worm.behavior==='windup'){
     target=rt.attack.target;speed=200;
     if(rt.modeTime>=2){
       const dx=target.x-head.x,dy=target.y-head.y,d=Math.max(1,Math.hypot(dx,dy));
-      rt.attack={start:{x:head.x,y:head.y},end:boundedTarget({x:target.x+dx*.14,y:target.y+dy*.14})};
+      rt.attack={kind:rt.attack.kind,start:{x:head.x,y:head.y},end:boundedTarget({x:target.x+dx*.14,y:target.y+dy*.14})};
       rt.heading=Math.atan2(dy,dx);worm.behavior='striking';rt.modeTime=0;
     }
   }
@@ -196,7 +211,11 @@ function huntStep(world,worm,rt){
     head.z+=clamp(desired-head.z,-300*STEP,300*STEP);
   }
   record(rt);bodyPose(worm,rt);
-  if(inside&&wormScale(worm)>=.99&&worm.behavior==='striking'&&!worm.biteCooldown&&worm.mouthOpen>.2
+  if(prey&&eatWormSlug(world,worm)){
+    worm.target=null;worm.behavior='recovering';rt.modeTime=0;rt.preyCooldownUntil=rt.time+WORM_SLUG_FEEDING_COOLDOWN_SECONDS;rt.preyEatUntil=rt.time+1.1;
+  }
+  if(rt.preyEatUntil>rt.time)worm.mouthOpen=Math.max(worm.mouthOpen,(rt.preyEatUntil-rt.time)/1.1);
+  if(inside&&worm.huntUntil>rt.time&&rt.attack?.kind!=='slug'&&wormScale(worm)>=.99&&worm.behavior==='striking'&&!worm.biteCooldown&&worm.mouthOpen>.2
     &&Math.hypot(worm.x-p.x,worm.y-p.y,worm.z-(p.z+EYE_HEIGHT/2))<worm.headRadius+16){
     p.health=Math.max(0,p.health-65);worm.biteCooldown=3;return true;
   }
@@ -231,7 +250,8 @@ export function resolveSandWormBodies(world){
 export function updateSandWorms(world,dt){
   if(!world||world.sandWormEncounter||!Number.isFinite(dt)||dt<=0||!Number.isFinite(world.elapsed))return false;
   let bitten=false;world.lastSandWormBiterId=null;
-  for(const worm of world.sandWorms??[])if(available(worm)){
+  for(const worm of world.sandWorms??[]){
+    if(!available(worm)){if(worm.preySlugId)releaseWormSlug(world,worm);continue;}
     const scale=wormScale(worm);worm.headRadius=112.5*scale;worm.lengthMeters=SAND_WORM_LENGTH_METERS*scale;worm.widthMeters=SAND_WORM_WIDTH_METERS*scale;
     const player=world.player,distant=(!player||Math.hypot(player.x-worm.x,player.y-worm.y)>6500)&&worm.behavior==='patrol'&&!(worm.huntUntil>world.elapsed);
     if(distant){

@@ -181,16 +181,15 @@ export function buildTexturePixels(kind, size = 128, seed = 731) {
       let r, g, b, height, rough;
 
       if (kind === "snow") {
-        const fissure = clamp((0.035 - cell.edge) / 0.035);
-        const crust =
-          (broad - 0.5) * 13 + (medium - 0.5) * 10 + (grain - 0.5) * 14;
-        const crystal = clamp((grain - 0.72) * 5);
-        const windCrust = Math.sin(TAU * (u * 9 + Math.sin(v * TAU * 2) * .15));
-        r = 224 + crust - fissure * 30 + crystal * 9 - windCrust * 3;
-        g = 237 + crust - fissure * 16 + crystal * 9 - windCrust * 2;
-        b = 241 + crust - fissure * 7 + crystal * 9;
-        height = broad * 0.25 + medium * 0.2 + grain * 0.34 - fissure * 0.15 + windCrust * .035;
-        rough = 0.84 + grain * 0.12 - fissure * 0.12;
+        // Fine packed powder over broad wind-softened forms. Cellular cracks
+        // and strong grain made the snow read as rough fractured stone.
+        const crust=(broad-.5)*8+(medium-.5)*4+(grain-.5)*4;
+        const crystal=clamp((grain-.82)*4),windCrust=Math.sin(TAU*(u*4+Math.sin(v*TAU*2)*.12));
+        r=232+crust+crystal*3-windCrust;
+        g=240+crust+crystal*3-windCrust*.7;
+        b=244+crust+crystal*3;
+        height=broad*.15+medium*.07+grain*.055+windCrust*.012;
+        rough=.92+grain*.055;
       } else if (kind === "ice") {
         const fracture = clamp((0.026 - cell.edge) / 0.026);
         const fractureLip = clamp(1 - Math.abs(cell.edge - .038) / .013);
@@ -529,7 +528,7 @@ export function createMaterials({ maxAnisotropy = 4, resolution = 512 } = {}) {
   const textures = new Set();
   const library = {};
   const definitions = {
-    snow: { roughness: 0.88, metalness: 0, normal: 0.65 },
+    snow: { roughness: 0.94, metalness: 0, normal: 0.22 },
     ice: { roughness: 0.44, metalness: 0, normal: 0.65, vertexColors: true },
     sand: { roughness: 0.96, metalness: 0, normal: 0.8 },
     rock: { roughness: 0.88, metalness: 0.04, normal: 0.85 },

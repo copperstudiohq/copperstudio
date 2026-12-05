@@ -1,6 +1,14 @@
 import {getPlatformVertices,pointInPolygon} from './terrain.js';
+import {refineSnowSurface,createSurfaceHeightIndex,sampleSurfaceHeight} from './snow-surface.js';
 
 const cache=new WeakMap();
+const heightIndexes=new WeakMap();
+
+function storeSurface(floe,baseSurface){
+  const surface=refineSnowSurface(floe,baseSurface);
+  cache.set(floe,{x:floe.x,y:floe.y,rx:floe.rx,ry:floe.ry,outline:floe.outline,z:floe.z,relief:floe.relief,baseSurface,surface});
+  return surface;
+}
 
 /** Optional literal terrain vertices use island-relative x/y and map-unit
  * elevation. Offline authoring can retain a broad walking corridor without
@@ -27,8 +35,7 @@ export function getIceSurface(floe) {
     ||![relief.center,...relief.inner,...relief.middle].every(Number.isFinite)))
     throw new TypeError(`Ice surface ${floe.id} needs a finite center and one height per ring vertex.`);
   if (relief?.mesh) {
-    const surface=authoredSurface(floe,relief.mesh);
-    cache.set(floe,{x:floe.x,y:floe.y,rx:floe.rx,ry:floe.ry,outline:floe.outline,z:floe.z,relief,surface});return surface;
+    return storeSurface(floe,authoredSurface(floe,relief.mesh));
   }
   const positions=[floe.x,floe.y,base+(relief?.center??0)],indices=[];
   for(const [ring,fraction]of [.33,.67,1].entries())for(let i=0;i<n;i++){
@@ -42,21 +49,45 @@ export function getIceSurface(floe) {
   }
   const area=outline.reduce((sum,a,i)=>{const b=outline[(i+1)%n];return sum+a.x*b.y-b.x*a.y;},0);
   if(area>0)for(let i=0;i<indices.length;i+=3)[indices[i+1],indices[i+2]]=[indices[i+2],indices[i+1]];
-  const surface={positions,indices};cache.set(floe,{x:floe.x,y:floe.y,rx:floe.rx,ry:floe.ry,outline:floe.outline,z:floe.z,relief,surface});return surface;
+  return storeSurface(floe,{positions,indices});
 }
 
-export function getIceSurfaceHeight(floe,x,y) {
-  if(!floe.relief||Math.abs(x-floe.x)>floe.rx+1e-7||Math.abs(y-floe.y)>floe.ry+1e-7)return floe.z??0;
-  const {positions:p,indices}=getIceSurface(floe);
-  for(let i=0;i<indices.length;i+=3){
-    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
-    const denominator=(p[b+1]-p[c+1])*(p[a]-p[c])+(p[c]-p[b])*(p[a+1]-p[c+1]);
-    if(Math.abs(denominator)<1e-10)continue;
-    const u=((p[b+1]-p[c+1])*(x-p[c])+(p[c]-p[b])*(y-p[c+1]))/denominator;
-    const v=((p[c+1]-p[a+1])*(x-p[c])+(p[a]-p[c])*(y-p[c+1]))/denominator;
-    if(u>=-1e-8&&v>=-1e-8&&u+v<=1+1e-8)return p[a+2]*u+p[b+2]*v+p[c+2]*(1-u-v);
+/** Snow does not retessellate or move the submerged body. Offline terrain
+ * authoring also uses this field so the powder finish is never baked twice. */
+export function getIceBaseSurface(floe){
+  getIceSurface(floe);return cache.get(floe).baseSurface;
+}
+
+function heightAtSurface(floe,x,y,surface) {
+  let index=heightIndexes.get(surface);if(!index){index=createSurfaceHeightIndex(surface);heightIndexes.set(surface,index);}
+  const height=sampleSurfaceHeight(index,x,y);if(height!==undefined)return height;
+  // Rounded clip edges can differ from their mesh by a few floating-point
+  // microns. Their baked plane-break heights keep exact edge contacts on the
+  // same snow surface instead of falling back to the old level waterline.
+  if(floe.roundedIceRim&&floe.rimHeights?.length===floe.outline?.length){
+    const rim=getPlatformVertices(floe);let closest=.002**2,height=null;
+    for(let i=0;i<rim.length;i++){
+      const a=rim[i],b=rim[(i+1)%rim.length],dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy;
+      if(!length)continue;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/length));
+      const distance=(x-a.x-dx*t)**2+(y-a.y-dy*t)**2;
+      if(distance<=closest){
+        closest=distance;height=floe.rimHeights[i]+(floe.rimHeights[(i+1)%rim.length]-floe.rimHeights[i])*t;
+      }
+    }
+    if(height!==null)return(floe.z??0)+height;
   }
   return floe.z??0;
+}
+
+export function getIceSurfaceHeight(floe,x,y){
+  if(!floe.relief||Math.abs(x-floe.x)>floe.rx+1e-7||Math.abs(y-floe.y)>floe.ry+1e-7)return floe.z??0;
+  return heightAtSurface(floe,x,y,getIceSurface(floe));
+}
+
+export function getIceBaseSurfaceHeight(floe,x,y){
+  if(!floe.relief||Math.abs(x-floe.x)>floe.rx+1e-7||Math.abs(y-floe.y)>floe.ry+1e-7)return floe.z??0;
+  return heightAtSurface(floe,x,y,getIceBaseSurface(floe));
 }
 
 export function highestIceAt(platforms,x,y) {

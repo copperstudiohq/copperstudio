@@ -5,6 +5,7 @@ import {capRenderDistance} from './render-distance.js';
 import {fogVisibilityDepth} from './render-visibility.js';
 import {uploadAttributePrefix} from './dynamic-attribute-upload.js';
 import {cliffwingScale} from './cliffwing-lifecycle.js';
+import {sampleCliffwingWingPose} from './cliffwing-flight.js';
 
 export const CLIFFWING_RENDER_CAPACITY=30;
 export const CLIFFWING_NEST_RENDER_CAPACITY=10;
@@ -122,7 +123,7 @@ export function createCliffwingAnatomy(){
  return geometry;
 }
 
-/** Peaceful four-wing flyers, sharing six fixed-capacity anatomical draws. */
+/** Four-wing flyers, sharing six fixed-capacity anatomical draws. */
 export class CliffwingRenderer{
  constructor(world,quality={}){
   this.quality=quality;this.capacity=CLIFFWING_RENDER_CAPACITY;this.disposed=false;
@@ -151,6 +152,7 @@ export class CliffwingRenderer{
    mesh.name=name;mesh.count=0;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.group.add(mesh);
   }
   this.base=new THREE.Object3D();this.inner=new THREE.Object3D();this.outer=new THREE.Object3D();this.wingMatrix=new THREE.Matrix4();this.matrix=new THREE.Matrix4();
+  this.wingPose={};
   this.projection=new THREE.Matrix4();this.frustum=new THREE.Frustum();this.sphere=new THREE.Sphere();this.position=new THREE.Vector3();this.direction=new THREE.Vector3();this.offset=new THREE.Vector3();
   this.nestNormal=new THREE.Vector3();this.nestForward=new THREE.Vector3();this.nestRight=new THREE.Vector3();this.nestBasis=new THREE.Matrix4();
  }
@@ -175,14 +177,12 @@ export class CliffwingRenderer{
    this.base.position.copy(this.sphere.center);this.base.rotation.set(-(actor.pitch??0),Math.PI/2-actor.heading,actor.bank??0,'YXZ');this.base.scale.setScalar(size);this.base.updateMatrix();
    this.meshes.body.setMatrixAt(count,this.base.matrix);this.meshes.eyes.setMatrixAt(count,this.base.matrix);
    for(const wing of this.wingSides)for(let pair=0;pair<2;pair++){
-    const side=wing.side,glide=actor.mode==='glide',perched=actor.mode==='perched',phase=reducedMotion?0:actor.flapPhase+pair*.85;
-    const flap=perched?.82+(reducedMotion?0:Math.sin(phase*.4)*.025):reducedMotion?.06:glide?.06+Math.sin(phase*.33)*.025:.06+Math.sin(phase)*(pair?.40:.48);
-    const flex=perched?-.60:reducedMotion?.025:glide?.025:-.06-Math.max(0,-Math.sin(phase))*.24;
+    const side=wing.side,pose=sampleCliffwingWingPose(actor,pair,side,reducedMotion,this.wingPose);
     const root=ROOTS[pair],scale=pair?.72:1;
-    this.inner.position.set(side*root[0],root[1],root[2]);this.inner.rotation.set(0,0,side*flap);this.inner.scale.setScalar(scale);this.inner.updateMatrix();
+    this.inner.position.set(side*root[0],root[1],root[2]);this.inner.rotation.set(0,0,side*pose.flap);this.inner.scale.setScalar(scale);this.inner.updateMatrix();
     this.wingMatrix.multiplyMatrices(this.base.matrix,this.inner.matrix);
     const slot=count*2+pair;wing.inner.setMatrixAt(slot,this.wingMatrix);
-    this.outer.position.set(side*ELBOW[0],ELBOW[1],ELBOW[2]);this.outer.rotation.set(0,perched?side*1.1:0,side*flex,'YXZ');this.outer.scale.setScalar(1);this.outer.updateMatrix();
+    this.outer.position.set(side*ELBOW[0],ELBOW[1],ELBOW[2]);this.outer.rotation.set(pose.twist,side*pose.sweep,side*pose.flex,'YXZ');this.outer.scale.setScalar(1);this.outer.updateMatrix();
     this.matrix.multiplyMatrices(this.wingMatrix,this.outer.matrix);wing.outer.setMatrixAt(slot,this.matrix);
    }
    count++;

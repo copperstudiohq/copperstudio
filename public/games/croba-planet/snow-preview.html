@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Snow and boot prints · Croba Planet</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#112836;color:#eff7f8;font:16px/1.5 system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh}header,footer{position:fixed;left:0;right:0;padding:20px 24px;z-index:2;pointer-events:none}header{top:0;background:linear-gradient(#102430ee,transparent)}footer{bottom:0;background:linear-gradient(transparent,#102430ee)}h1{font-size:clamp(23px,3vw,32px);margin:0}p{margin:5px 0;color:#d0dfe5}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;pointer-events:auto}button,a{font:inherit;border:1px solid #799ba8;border-radius:8px;background:#153443e8;color:#f5f9fa;padding:9px 13px;text-decoration:none;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #e8ad7b;outline-offset:3px}#error{color:#ffb6a5}@media(max-width:600px){header,footer{padding:14px}button,a{font-size:14px;padding:8px 10px}}</style></head>
+<body><header><h1>CROBA PLANET · Snow underfoot</h1><p>Smooth snow and the tracks you leave behind.</p><div class="controls"><button id="walk">Walk a short trail</button><button id="look">Look back</button><button id="reset">Fresh snow</button><a href="./">Play Croba</a></div></header>
+<canvas id="world" aria-label="Actual snow and boot prints from the Croba game"></canvas><footer><p id="status" role="status">Preparing snow…</p><p>Starts paused. Walk, then look back at your trail.</p><p id="error" role="alert"></p></footer>
+<script type="module">
+import {Scene} from './scene.js';import {createWorld} from './world.js';import {getIceSurfaceHeight} from './ice-surface.js';
+const canvas=document.querySelector('#world'),status=document.querySelector('#status'),walk=document.querySelector('#walk'),look=document.querySelector('#look');
+let scene,world,platform,clock=0,distance=0,walking=false,back=false,last=0,frame=0,disposed=false;
+function prepare(){
+ world=createWorld();platform=world.platforms.find(p=>p.id==='hunting-glacier');
+ if(!platform)throw new Error('The snow inspection glacier is missing.');
+ // Isolated inspection of an existing terrain route; no expedition save or
+ // main-game creature population is changed by this preview.
+ world.centipedes=[];world.quickSlots=[null,null,null,null,null];world.activeQuickSlot=0;
+ const x=platform.x+250,y=platform.y-350;
+ Object.assign(world.player,{x,y,z:getIceSurfaceHeight(platform,x,y),swimming:false,underwater:false,jumping:false,falling:false});
+ clock=distance=0;back=false;look.textContent='Look back';scene?.resetView();draw();
+}
+function draw(){
+ if(!scene||disposed||document.hidden)return;
+ world.elapsed=clock;scene.setLook(back?Math.PI:0,back?-.64:-.85);scene.draw(world,clock,walking?1/30:0,walking);
+ status.textContent=walking?'Walking through the snow':back?'Your trail in the snow':'Snow beneath your boots';
+ status.dataset.snow=JSON.stringify({time:clock,distance,back,prints:scene.snowFootprints?.activeCount??0,calls:scene.renderer.info.render.calls,triangles:scene.renderer.info.render.triangles});
+}
+function pause(){walking=false;cancelAnimationFrame(frame);walk.textContent='Walk a short trail';}
+function loop(now){
+ if(!walking||document.hidden||disposed)return;
+ if(now-last>=1000/30){
+  last=now;clock+=1/30;const step=Math.min(2*25/30,200-distance);distance+=step;world.player.y-=step;
+  world.player.z=getIceSurfaceHeight(platform,world.player.x,world.player.y);
+  draw();if(distance>=200-1e-6){pause();back=true;look.textContent='Look forward';draw();}
+ }
+ if(walking)frame=requestAnimationFrame(loop);
+}
+walk.onclick=()=>{if(walking){pause();draw();return;}if(distance>=200-1e-6)prepare();back=false;walking=true;walk.textContent='Pause';look.textContent='Look back';last=0;frame=requestAnimationFrame(loop);};
+look.onclick=()=>{pause();back=!back;look.textContent=back?'Look forward':'Look back';draw();};
+document.querySelector('#reset').onclick=()=>{pause();prepare();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else draw();});window.addEventListener('resize',()=>{scene?.resize();draw();});window.addEventListener('pagehide',()=>{disposed=true;cancelAnimationFrame(frame);scene?.dispose();},{once:true});
+try{prepare();scene=new Scene(canvas,{previewNoFog:true});scene.playing=true;draw();}catch(error){status.textContent='The snow preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba snow preview:',error);}
+</script></body></html>

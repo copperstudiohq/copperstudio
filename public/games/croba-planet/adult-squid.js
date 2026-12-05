@@ -2,6 +2,9 @@ import {coordinateSquidHunt} from './squid-hunt-calls.js';
 import {observeSquidPlayer,squidSearchGoal} from './squid-intelligence.js';
 import { headSideRatio, closestFlatHeadLocal } from './adult-head-shape.js';
 import { adultSwimmingOrientation } from './adult-squid-swim.js';
+import {getSquidSeabedHeight,squidSeabedPatrolGoal,squidSeabedFootTarget,
+  advanceFarSquidPatrol,squidSeabedSwimPhase,squidSeabedTravelGoal,
+  SQUID_SEABED_PATROL_SPEED,SQUID_SEABED_HUNT_SPEED,SQUID_SEABED_STEP_SECONDS,SQUID_SEABED_STANCE_SECONDS} from './adult-squid-seabed.js';
 import { prepareSquidAscentStroke, applySquidAscentStroke } from './squid-ascent-stroke.js';
 import { chooseSquidPrey, advanceSquidFeeding, updateSquidPreyRespawns, unavailablePrey } from './squid-feeding.js';
 import { getSquidClawAxis } from "./squid-claw-anatomy.js";
@@ -28,11 +31,13 @@ export const ADULT_SQUID_OBSERVING_SECONDS = 3;
 export const ADULT_SQUID_COOLDOWN_SECONDS = 8;
 export const ADULT_SQUID_SURFACE_GRIP_SECONDS = 2;
 export const ADULT_SQUID_STEP_LIFT_SECONDS = 0.3;
+export const ADULT_SQUID_AWAKE_DISTANCE=3500; // 140m, beyond the renderer's 130m maximum adult bound.
 const STEP = 1 / 60;
 const ARMS = 8, LINKS = 8, LINK = ADULT_SQUID_ARM_LENGTH / LINKS;
 const ARM_SWIM_SPEED = 1000, ARM_CAPTURE_SPEED = 800;
 const ARM_ANGLES = [45, 75, 105, 135, 225, 255, 285, 315].map((degrees) => degrees * Math.PI / 180);
 const states = new WeakMap();
+const armCurvePoles=new WeakMap();
 
 /** @typedef {{x:number,y:number,z:number}} Point3 */
 /** @typedef {{squidId:string,phase:'grabbed'|'observing'|'to-mouth'|'striking'|'shared-bite'|'handoff'|'eating',armIndex:number,elapsed:number,progress:number,target:Point3,eyeIndex?:number}} SquidEncounter */
@@ -64,7 +69,7 @@ function brainFor(state, squid) {
   let brain = state.brains.get(squid);
   if (!brain) {
     brain = { patrol: 0, hunting: false, random: ((squid.seed ?? 1) ^ 0xad017) >>> 0, lastArm: -1,
-      lifts: Array(ARMS).fill(null), searchLeft: 0, lastSeen: null, blocked: 0, rerouteLeft: 0 };
+      lifts: Array(ARMS).fill(null), footTargets:Array(ARMS).fill(null), searchLeft: 0, lastSeen: null, blocked: 0, rerouteLeft: 0 };
     state.brains.set(squid, brain); squid.activeArm = null; squid.noticedPlayer = false;
   }
   return brain;
@@ -102,19 +107,26 @@ export const ADULT_SQUID_BEHAVIOR_TREE = selector("ocean-hunter",
   sequence("wildlife-forage", condition("prey-chosen", (c) => Boolean(c.meal)),
     squidAction("hunt-wildlife", (c) => { c.brain.goal = { ...c.meal.target }; })),
   sequence("territory-return", condition("away-from-home", (c) => distance(c.squid,
-    { x: c.squid.homeX, y: c.squid.homeY, z: c.squid.homeZ }) > 150),
-    squidAction("return-to-territory", (c) => { c.brain.goal = { x: c.squid.homeX, y: c.squid.homeY, z: c.squid.homeZ }; })),
+    { x: c.squid.homeX, y: c.squid.homeY, z: c.squid.designVersion===2?c.squid.z:c.squid.homeZ }) > (c.squid.designVersion===2?1400:150)),
+    squidAction("return-to-territory", (c) => { c.brain.goal = { x: c.squid.homeX, y: c.squid.homeY,
+      z:c.squid.designVersion===2?getSquidSeabedHeight(c.squid,c.squid.homeX,c.squid.homeY):c.squid.homeZ }; })),
   squidAction("patrol", (c) => { c.brain.goal = null; }));
 
 /** One seeded choice per engagement, never a frame-by-frame reroll. */
-function chooseArm(squid, hunting, state) {
+function chooseArm(squid, hunting, state,target) {
   const brain = brainFor(state, squid);
   if (state.capture) { squid.activeArm = state.capture.armIndex; return; }
   if (!hunting) { squid.activeArm = null; brain.hunting = false; return; }
   if (!brain.hunting) {
     brain.random = (Math.imul(brain.random, 1664525) + 1013904223) >>> 0;
     let selected = Math.floor(brain.random / 4294967296 * ARMS);
-    if (selected === brain.lastArm) selected = (selected + 1 + (brain.random >>> 8) % 7) % ARMS;
+    if(squid.designVersion===2&&finitePoint(target)){
+      const local=headLocalPoint(squid,eye(target));
+      selected=(local.x<0?0:4)+(brain.random>>>8)%4;
+    }
+    if (selected === brain.lastArm) selected = squid.designVersion===2?
+      Math.floor(selected/4)*4+(selected%4+1+(brain.random>>>8)%3)%4:
+      (selected + 1 + (brain.random >>> 8) % 7) % ARMS;
     squid.activeArm = selected; brain.lastArm = selected; brain.hunting = true;
   }
 }
@@ -221,8 +233,8 @@ function clampAnimal(p, radius, body, forest, head = false) {
   }
 }
 
-/** Eight adult-only side sockets. The root's 45-unit joint touches the head
- * sphere, while the two four-arm flanks leave the face centre unobstructed.
+/** Eight adult-only side sockets. Each root joint touches the mantle,
+ * while the two four-arm flanks leave the face centre unobstructed.
  * @param {object} squid @param {number} index @returns {Point3}
  */
 export function getAdultSquidArmRoot(squid, index) {
@@ -237,8 +249,9 @@ export function getAdultSquidArmRoot(squid, index) {
 export function getAdultSquidArmRestPoint(squid, index, joint = LINKS) {
   const radius = Number.isFinite(squid?.headRadius) ? squid.headRadius : ADULT_SQUID_HEAD_RADIUS;
   const LINK = linkLength(squid);
-  const angle = ARM_ANGLES[index], skinRadial = Math.sqrt(1 - .25 ** 2) * radius;
-  const skinY = -.25 * radius * getAdultSquidHeadYScale(squid);
+  const latitude=squid.designVersion===2?.55:.25;
+  const angle = ARM_ANGLES[index], skinRadial = Math.sqrt(1 - latitude ** 2) * radius;
+  const skinY = -latitude * radius * getAdultSquidHeadYScale(squid);
   const normalRadial = skinRadial / radius ** 2, normalY = skinY / (radius * getAdultSquidHeadYScale(squid)) ** 2;
   const normalLength = Math.hypot(normalRadial, normalY);
   let radial = skinRadial + radiusAt(0, squid) * normalRadial / normalLength;
@@ -269,11 +282,45 @@ function setDistance(a, b, length) {
 function goalChain(root, target, angle, squid) {
   const LINK = linkLength(squid), reach = armLength(squid);
   const length = distance(root, target);
-  if (length >= reach - 1) return Array.from({ length: LINKS + 1 }, (_, index) => {
+  if (squid.designVersion!==2&&length >= reach - 1) return Array.from({ length: LINKS + 1 }, (_, index) => {
     const fraction = index * LINK / (length || 1);
     return { x: root.x + (target.x - root.x) * fraction,
       y: root.y + (target.y - root.y) * fraction, z: root.z + (target.z - root.z) * fraction };
   });
+  if(squid.designVersion===2){
+    // A single circular bow has full-length links and distributed curvature.
+    // Its plane follows the actual side socket, so turning the mantle cannot
+    // flip a world-axis bow through the head or produce an accordion fold.
+    const index=ARM_ANGLES.indexOf(angle),base=getAdultSquidArmRestPoint(squid,index,1),samples=LINKS-1;
+    const chordLength=distance(base,target),chord=Math.min(samples*LINK*.96,Math.max(.001,chordLength)),u=chordLength>.00001?
+      {x:(target.x-base.x)/chordLength,y:(target.y-base.y)/chordLength,z:(target.z-base.z)/chordLength}:{x:0,y:0,z:-1};
+    let v={x:base.x-squid.x,y:base.y-squid.y,z:-squid.headRadius};
+    const dot=v.x*u.x+v.y*u.y+v.z*u.z;v={x:v.x-u.x*dot,y:v.y-u.y*dot,z:v.z-u.z*dot};
+    let normal=Math.hypot(v.x,v.y,v.z);
+    let poles=armCurvePoles.get(squid);if(!poles){poles=[];armCurvePoles.set(squid,poles);}
+    const stored=poles[index],previous=stored?squidLocalToWorld(squid,stored.x,stored.y,stored.z):null;
+    if(previous&&normal<1){
+      previous.x-=squid.x;previous.y-=squid.y;previous.z-=squid.z;
+      const projection=previous.x*u.x+previous.y*u.y+previous.z*u.z;
+      const stable={x:previous.x-u.x*projection,y:previous.y-u.y*projection,z:previous.z-u.z*projection};
+      const stableLength=Math.hypot(stable.x,stable.y,stable.z);
+      if(stableLength>1e-6){v=stable;normal=stableLength;}
+    }
+    if(normal<1e-6){v={x:-u.y,y:u.x,z:0};normal=Math.hypot(v.x,v.y)||1;}
+    v.x/=normal;v.y/=normal;v.z/=normal;
+    poles[index]=headLocalPoint(squid,{x:squid.x+v.x,y:squid.y+v.y,z:squid.z+v.z});
+    let low=.000001,high=Math.PI*2-.000001;
+    for(let i=0;i<32;i++){
+      const theta=(low+high)/2,span=Math.sin(theta/2)/Math.sin(theta/(samples*2));
+      if(span>chord/LINK)low=theta;else high=theta;
+    }
+    const theta=(low+high)/2,radius=LINK/(2*Math.sin(theta/(samples*2)));
+    return[copy(root),...Array.from({length:samples+1},(_,joint)=>{
+      const a=-theta/2+theta*joint/samples;
+      const along=radius*(Math.sin(a)+Math.sin(theta/2)),bow=radius*(Math.cos(a)-Math.cos(theta/2));
+      return{x:base.x+u.x*along+v.x*bow,y:base.y+u.y*along+v.y*bow,z:base.z+u.z*along+v.z*bow};
+    })];
+  }
   const bow = Math.sqrt(Math.max(0, reach ** 2 - length ** 2)) * 0.75;
   const ox = Math.cos(angle), oy = Math.sin(angle);
   const control = { x: (root.x + target.x) / 2 + ox * bow,
@@ -307,8 +354,8 @@ function advanceSurfaceGrips(squid, brain) {
     if (!grip) continue;
     grip.remaining = Math.max(0, grip.remaining - STEP);
     if (grip.remaining < 1e-9) {
-      brain.lifts[index] = { remaining: ADULT_SQUID_STEP_LIFT_SECONDS + index * 0.02,
-        point: copy(grip.point), normal: copy(grip.normal) };
+      const duration=squid.seabedWalking?SQUID_SEABED_STEP_SECONDS-SQUID_SEABED_STANCE_SECONDS:ADULT_SQUID_STEP_LIFT_SECONDS+index*.02;
+      brain.lifts[index] = { remaining:duration,duration,walk:Boolean(squid.seabedWalking),point: copy(grip.point),normal: copy(grip.normal) };
       squid.surfaceGrips[index] = null;
     }
   }
@@ -336,7 +383,7 @@ function repositionGoal(world,squid,target) {
     let clear=true;
     for(let i=1;i<=4;i++){
       const t=i/4,p={x:squid.x+(goal.x-squid.x)*t,y:squid.y+(goal.y-squid.y)*t,z:squid.z+(goal.z-squid.z)*t};
-      if(!bodyFits(squid,p)||getForestCollision(world.forest,p,squid.headRadius*1.7)
+      if(!bodyFits(p,squid)||getForestCollision(world.forest,p,squid.headRadius*1.7)
         ||p.x<BLUE_OCEAN_START_X+squid.headRadius*1.7||p.x>WORLD_BOUNDS.maxX-squid.headRadius*1.7
         ||p.y<WORLD_BOUNDS.minY+squid.headRadius*1.7||p.y>WORLD_BOUNDS.maxY-squid.headRadius*1.7){clear=false;break;}
     }
@@ -351,15 +398,24 @@ function updateBody(world, squid, player, noticed, state) {
     squid.propulsionPulse = state.capture ? 0 : Math.sin(state.time * Math.PI * 2 * (noticed ? 1 : .3)) ** 2;
   }
   if (state.capture) {
+    squid.seabedWalking=false;
     squid.px = squid.x; squid.py = squid.y; squid.pz = squid.z;
     return;
   }
   const brain = brainFor(state, squid);
+  const bottomMode=squid.designVersion===2&&['patrol','return-to-territory','hunt-wildlife'].includes(brain.mode);
+  squid.seabedPatrolling=bottomMode;
+  squid.seabedRoaming=bottomMode&&squidSeabedSwimPhase(squid,state.time).active;
+  squid.seabedWalking=bottomMode&&!squid.seabedRoaming&&Math.abs(squid.z-getSquidSeabedHeight(squid))<60;
+  if(squid.seabedRoaming){squid.surfaceGrips.fill(null);brain.lifts.fill(null);}
+  if(bottomMode&&!squid.seabedRoaming)squid.propulsionPulse=0;
   squid.px = squid.x; squid.py = squid.y; squid.pz = squid.z;
   const thrust = squid.designVersion === 2 ? noticed ? .85 + 1.05 * squid.propulsionPulse : .65 + .7 * squid.propulsionPulse : 1;
-  let remaining = STEP * (noticed ? ADULT_SQUID_SWIM_SPEED : ADULT_SQUID_PATROL_SPEED) * thrust;
-  if (noticed || brain.goal) {
-    const target = { ...(brain.goal ?? eye(player)) };
+  let remaining = STEP * (bottomMode?(brain.mode==='hunt-wildlife'?SQUID_SEABED_HUNT_SPEED:SQUID_SEABED_PATROL_SPEED):
+    (noticed ? ADULT_SQUID_SWIM_SPEED : ADULT_SQUID_PATROL_SPEED) * thrust);
+  if (bottomMode || noticed || brain.goal) {
+    const target = { ...(brain.goal ?? (bottomMode?squidSeabedPatrolGoal(squid,brain):eye(player))) };
+    if(bottomMode)target.z=squidSeabedTravelGoal(squid,brain,state.time).z;
     if (squid.designVersion === 2) for (const other of world.adultSquids ?? []) {
       if (other === squid || !finitePoint(other)) continue;
       const gap = distance(squid, other), comfort = squid.headRadius + other.headRadius + 100;
@@ -371,7 +427,7 @@ function updateBody(world, squid, player, noticed, state) {
       target.z += direction.z * 200 * strength;
     }
     const separation = distance(squid, target);
-    moveToward(squid, target, Math.min(remaining, Math.max(0, separation - (noticed ? squid.headRadius + 25 : brain.mode === "search-last-seen" ? 30 : 0))));
+    moveToward(squid, target, Math.min(remaining, Math.max(0, separation - (noticed&&!bottomMode ? squid.headRadius + 25 : brain.mode === "search-last-seen" ? 30 : 0))));
     remaining = 0;
   }
   while (remaining > 1e-8) {
@@ -401,7 +457,7 @@ function updateBody(world, squid, player, noticed, state) {
     Object.assign(squid, { x: original.x + (candidate.x - original.x) * low,
       y: original.y + (candidate.y - original.y) * low, z: original.z + (candidate.z - original.z) * low });
   }
-  if (squid.designVersion === 2 && !squid.surfaceGrips.some(Boolean)) {
+  if (squid.designVersion === 2 && (squid.seabedWalking||!squid.surfaceGrips.some(Boolean))) {
     squid.orientation = adultSwimmingOrientation(squid, player, noticed, STEP);
   } else if (noticed && squid.designVersion !== 2 && !squid.surfaceGrips.some(Boolean)) {
     const yaw = Math.atan2(player.x - squid.x, player.y - squid.y);
@@ -493,35 +549,58 @@ function projectHeadArm(arm, squid) {
   for (let link = 0; link < LINKS; link++) {
     const a = arm[link], b = arm[link + 1], contact = headSegmentContact(squid, a, b, radiusAt(link, squid), radiusAt(link + 1, squid));
     if (!contact) continue;
-    const t = contact.along, u = 1 - t, denominator = (link ? u * u : 0) + t * t;
+    const fixed=link<(squid.designVersion===2?2:1);
+    const t = contact.along, u = 1 - t, denominator = (fixed ? 0 : u * u) + t * t;
     if (denominator < 1e-10) continue;
     const dx = (contact.escape.x - contact.point.x) / denominator;
     const dy = (contact.escape.y - contact.point.y) / denominator, dz = (contact.escape.z - contact.point.z) / denominator;
-    if (link) { a.x += dx * u; a.y += dy * u; a.z += dz * u; }
+    if (!fixed) { a.x += dx * u; a.y += dy * u; a.z += dz * u; }
     b.x += dx * t; b.y += dy * t; b.z += dz * t;
   }
 }
 
-function solveArm(arm, root, squid, grip, forest) {
-  const iterations = grip ? 48 : 12, LINK = linkLength(squid);
+function solveArm(arm, root, squid, grip, forest,index) {
+  const iterations = grip ? squid.seabedWalking&&grip.gait?24:48 : squid.designVersion===2?24:12, LINK = linkLength(squid);
+  const shoulder=squid.designVersion===2?getAdultSquidArmRestPoint(squid,index,1):null;
   for (let iteration = 0; iteration < iterations; iteration++) {
     Object.assign(arm[0], root);
-    for (let joint = 1; joint <= LINKS; joint++) {
-      if (grip) {
+    if(shoulder)Object.assign(arm[1],shoulder);
+    for (let joint = shoulder?2:1; joint <= LINKS; joint++) {
+      if (grip||squid.designVersion===2) {
         const a = arm[joint - 1], b = arm[joint], length = distance(a, b) || 1;
-        const factor = (length - LINK) / length, weight = joint === 1 ? 1 : 0.5;
+        const fixed=joint===(shoulder?2:1);
+        const factor = (length - LINK) / length, weight = fixed ? 1 : 0.5;
         const dx = (b.x - a.x) * factor, dy = (b.y - a.y) * factor, dz = (b.z - a.z) * factor;
-        if (joint > 1) { a.x += dx * weight; a.y += dy * weight; a.z += dz * weight; }
+        if (!fixed) { a.x += dx * weight; a.y += dy * weight; a.z += dz * weight; }
         b.x -= dx * weight; b.y -= dy * weight; b.z -= dz * weight;
       } else setDistance(arm[joint - 1], arm[joint], LINK);
       const clawMargin = squid.designVersion === 2 && joint === LINKS ? (squid.clawLength ?? 24) * 1.55 : 0;
       clampAnimal(arm[joint], radiusAt(joint, squid) + clawMargin, squid, forest);
+    }
+    if(squid.designVersion===2)for(let joint=1;joint<LINKS;joint++){
+      const a=arm[joint-1],b=arm[joint+1],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+      const span=Math.hypot(dx,dy,dz),minimum=LINK*1.82;
+      if(span>=minimum)continue;
+      const wa=joint<=2?0:1,wb=joint===LINKS-1&&grip?.linkIndex===LINKS-1&&grip.along>.999?0:1,total=wa+wb;
+      if(!total)continue;
+      const fallback=arm[joint],nx=span>1e-8?dx/span:(fallback.x-a.x)/(LINK||1);
+      const ny=span>1e-8?dy/span:(fallback.y-a.y)/(LINK||1),nz=span>1e-8?dz/span:(fallback.z-a.z)/(LINK||1);
+      const correction=(minimum-span)*.8/total;
+      a.x-=nx*correction*wa;a.y-=ny*correction*wa;a.z-=nz*correction*wa;
+      b.x+=nx*correction*wb;b.y+=ny*correction*wb;b.z+=nz*correction*wb;
+    }
+    if(squid.designVersion===2)for(let joint=2;joint<=3;joint++){
+      const local=headLocalPoint(squid,arm[joint]),side=index<4?-1:1;
+      if(index===squid.activeArm&&joint>=LINKS-1&&(squid.feeding?.phase==='pulling'||squid.feeding?.phase==='eating'))continue;
+      const margin=index===squid.activeArm&&joint>=LINKS-1?0:squid.headRadius*.2;
+      if(local.x*side<margin){local.x=side*margin;Object.assign(arm[joint],squidLocalToWorld(squid,local.x,local.y,local.z));}
     }
     projectHeadArm(arm, squid);
     if (iteration === iterations - 1 || grip && iteration % 8 === 7) projectForestArm(arm, forest, squid);
     if (grip) constrainGrip(arm, grip);
   }
   Object.assign(arm[0], root, { px: root.x, py: root.y, pz: root.z });
+  if(shoulder)Object.assign(arm[1],shoulder);
 }
 
 /** Shared jet rhythm, trailing arms and delayed tip curls; no independent paddling.
@@ -541,8 +620,9 @@ function swimmingArmPoint(squid, index, joint, time, ascent) {
   }
   const root = getAdultSquidArmRoot(squid, index);
   const fold = pulse * (alert ? .24 : .06) * weight;
-  point.x += (root.x - point.x) * fold + Math.cos(ARM_ANGLES[index]) * wave * (alert ? 45 : 12) * weight;
-  point.y += (root.y - point.y) * fold + Math.sin(ARM_ANGLES[index]) * wave * (alert ? 45 : 12) * weight;
+  const ripple=squidLocalToWorld(squid,Math.cos(ARM_ANGLES[index]),0,Math.sin(ARM_ANGLES[index]));
+  point.x += (root.x - point.x) * fold + (ripple.x-squid.x) * wave * (alert ? 45 : 12) * weight;
+  point.y += (root.y - point.y) * fold + (ripple.y-squid.y) * wave * (alert ? 45 : 12) * weight;
   point.z += wave * (alert ? 190 : 32) * weight;
   return applySquidAscentStroke(point, root, index, joint, LINKS, armLength(squid), ascent);
 }
@@ -558,24 +638,57 @@ function updateArms(world, squid, player, attacking, state) {
     const arm = squid.tentacles[index], root = getAdultSquidArmRoot(squid, index), angle = ARM_ANGLES[index];
     let target, restGoal = false;
     const reaching = index === (state.capture?.armIndex ?? squid.activeArm) && (attacking || state.capture);
+    const gait=squid.seabedWalking&&!reaching?squidSeabedFootTarget(squid,root,index,state.time):null;
+    if(reaching&&squid.seabedWalking){squid.surfaceGrips[index]=null;brain.lifts[index]=null;}
     const grip = squid.surfaceGrips[index], lift = brain.lifts[index];
     if (grip) target = copy(grip.point);
+    else if(lift?.walk){
+      if(!lift.end){
+        lift.end=copy(squidSeabedFootTarget(squid,root,index,state.time+lift.remaining));
+        lift.end.x+=(squid.x-squid.px)/STEP*lift.remaining;lift.end.y+=(squid.y-squid.py)/STEP*lift.remaining;
+        lift.end.z=getSeabedHeight(lift.end.x,lift.end.y)+radiusAt(LINKS,squid)+(squid.clawLength??24)*1.55+.05;
+      }
+      const progress=Math.max(0,Math.min(1,1-lift.remaining/lift.duration)),blend=progress*progress*(3-2*progress);
+      target={x:lift.point.x+(lift.end.x-lift.point.x)*blend,y:lift.point.y+(lift.end.y-lift.point.y)*blend,
+        z:lift.point.z+(lift.end.z-lift.point.z)*blend+Math.sin(Math.PI*progress)*65};
+    }
     else if (lift) target = { x: lift.point.x + lift.normal.x * 65,
       y: lift.point.y + lift.normal.y * 65, z: lift.point.z + lift.normal.z * 65 };
     else if (reaching) target = { x: player.x + Math.cos(angle) * 8,
       y: player.y + Math.sin(angle) * 8, z: player.z + EYE_HEIGHT * 0.5 + (index % 3 - 1) * 5 };
+    else if(gait)target=copy(gait);
     else {
       target = swimming ? swimmingArmPoint(squid, index, LINKS, state.time, ascent) : getAdultSquidArmRestPoint(squid, index);
       restGoal = true;
     }
-    if (!reaching && !grip && !lift) {
+    if(gait&&!grip&&!lift){
+      const previous=brain.footTargets[index];
+      if(previous){moveToward(previous,target,STEP*190);target=copy(previous);}
+    }
+    brain.footTargets[index]=copy(target);
+    if (!reaching && !grip && !lift && !gait&&!squid.seabedRoaming) {
       const floor = { x: target.x, y: target.y, z: getSeabedHeight(target.x, target.y) + radiusAt(LINKS, squid) + 0.01 };
       if (distance(root, floor) < armLength(squid) - 0.01) { target = floor; restGoal = false; }
     }
     const beforeClamp = copy(target);
     clampAnimal(target, radiusAt(LINKS, squid), null, world.forest); squid.armTargets[index] = copy(target);
+    if(squid.designVersion===2&&!grip){
+      brain.curveTargets??=Array(ARMS).fill(null);
+      const desired=headLocalPoint(squid,target),current=brain.curveTargets[index]??headLocalPoint(squid,arm.at(-1));
+      const side=index<4?-1:1,held=reaching&&(state.capture||squid.feeding?.phase==='pulling'||squid.feeding?.phase==='eating');
+      // Free arms retain their own flank while the head turns. Only a held
+      // meal may bring its distal claw to the eyes and central mouth.
+      if(!held)desired.x=side*Math.max(squid.headRadius*.6,desired.x*side);
+      moveToward(current,desired,STEP*350);brain.curveTargets[index]=current;
+      target=squidLocalToWorld(squid,current.x,current.y,current.z);
+      clampAnimal(target,radiusAt(LINKS,squid)+(squid.clawLength??24)*1.55,null,world.forest);
+      squid.armTargets[index]=copy(target);
+    }else if(grip&&squid.designVersion===2){
+      brain.curveTargets??=Array(ARMS).fill(null);brain.curveTargets[index]=headLocalPoint(squid,grip.point);
+    }
     let goal;
-    if (grip) goal = arm;
+    if (grip) goal = grip.gait?goalChain(root,grip.point,angle,squid):arm;
+    else if(squid.designVersion===2)goal=goalChain(root,target,angle,squid);
     else if (restGoal && distance(beforeClamp, target) < 1e-8) {
       goal = Array.from({ length: LINKS + 1 }, (_, joint) => swimming
         ? swimmingArmPoint(squid, index, joint, state.time, ascent) : getAdultSquidArmRestPoint(squid, index, joint));
@@ -583,15 +696,22 @@ function updateArms(world, squid, player, attacking, state) {
     for (let joint = 1; joint <= LINKS; joint++) {
       const p = arm[joint]; p.px = p.x; p.py = p.y; p.pz = p.z;
       const motionScale = squid.designVersion === 2 ? squid.headRadius / ADULT_SQUID_HEAD_RADIUS : 1;
-      moveToward(p, goal[joint], STEP * motionScale * (state.capture?.armIndex === index ? ARM_CAPTURE_SPEED : ARM_SWIM_SPEED));
+      if(squid.designVersion===2)moveToward(p,goal[joint],STEP*(reaching?420:280));
+      else moveToward(p, goal[joint], STEP * motionScale * (state.capture?.armIndex === index ? ARM_CAPTURE_SPEED : ARM_SWIM_SPEED));
     }
-    solveArm(arm, root, squid, grip, world.forest);
-    if (!grip && !lift) {
-      const contact = findSquidSurfaceContact(world, arm, { radius: radiusAt(0, squid), taper: 0.84, tolerance: 1 });
+    solveArm(arm, root, squid, grip, world.forest,index);
+    if (!grip && !lift && !squid.seabedRoaming && (!gait||gait.phase.planted)) {
+      const tip=arm.at(-1),toe=gait&&distance(tip,gait)<14&&Math.abs(tip.z-gait.z)<3;
+      // The blue claws extend below the final arm capsule. A planted claw
+      // anchors that real tip, rather than pinning a hovering capsule link.
+      const contact=toe?{linkIndex:LINKS-1,along:1,point:copy(tip),
+        surfacePoint:{x:tip.x,y:tip.y,z:getSeabedHeight(tip.x,tip.y)},normal:{x:0,y:0,z:1},kind:'seabed',gait:true}:
+        gait?null:findSquidSurfaceContact(world, arm, { radius: radiusAt(0, squid), taper: 0.84, tolerance: 1 });
       if (contact) {
-        const planted = { ...contact, point: copy(contact.correctedPoint ?? contact.point), remaining: ADULT_SQUID_SURFACE_GRIP_SECONDS };
+        const planted = { ...contact, point: copy(contact.correctedPoint ?? contact.point),
+          remaining:gait?Math.min(ADULT_SQUID_SURFACE_GRIP_SECONDS,gait.phase.remaining):ADULT_SQUID_SURFACE_GRIP_SECONDS };
         squid.surfaceGrips[index] = planted;
-        solveArm(arm, root, squid, planted, world.forest);
+        solveArm(arm, root, squid, planted, world.forest,index);
       }
     }
     if (squid.designVersion === 2) {
@@ -601,6 +721,35 @@ function updateArms(world, squid, player, attacking, state) {
       squid.clawClosure[index] = current + Math.max(-STEP * 2.5, Math.min(STEP * 2.5, desired - current));
     }
   }
+}
+
+/** Cheap offscreen articulation keeps authored actor slots coherent.
+ * Full collision IK wakes beyond the maximum rendered adult bounds. */
+function settleFarSquidArms(squid,time){
+  squid.surfaceGrips??=Array(ARMS).fill(null);squid.surfaceGrips.fill(null);
+  for(let index=0;index<ARMS;index++){
+    const root=getAdultSquidArmRoot(squid,index);
+    const target=squid.seabedWalking?squidSeabedFootTarget(squid,root,index,time):getAdultSquidArmRestPoint(squid,index);
+    const goal=goalChain(root,target,ARM_ANGLES[index],squid);
+    for(let joint=0;joint<=LINKS;joint++)Object.assign(squid.tentacles[index][joint],goal[joint],
+      {px:goal[joint].x,py:goal[joint].y,pz:goal[joint].z});
+  }
+}
+
+/** Prepare a valid physical stance for isolated model previews. Production
+ * adults reach this band through their ordinary bounded descent instead. */
+export function prepareAdultSquidSeabedPose(world,squid){
+ if(!valid(squid)||squid.designVersion!==2)throw new TypeError('A seabed preview needs one valid adult Crobonic Squid.');
+ squid.z=getSquidSeabedHeight(squid);squid.px=squid.x;squid.py=squid.y;squid.pz=squid.z;
+ squid.seabedWalking=true;squid.seabedPatrolling=true;squid.seabedRoaming=false;
+ squid.surfaceGrips??=Array(ARMS).fill(null);squid.surfaceGrips.fill(null);
+ settleFarSquidArms(squid,0);
+ for(let index=0;index<ARMS;index++){
+  const root=getAdultSquidArmRoot(squid,index),arm=squid.tentacles[index];
+  solveArm(arm,root,squid,null,world.forest,index);
+  for(const point of arm){point.px=point.x;point.py=point.y;point.pz=point.z;}
+ }
+ return squid;
 }
 
 /** Exact closest points between an arm capsule axis and the player's body axis. */
@@ -795,7 +944,7 @@ export function releaseAdultSquid(world) {
     if (!squid || typeof squid !== "object") continue;
     squid.activeArm = null; squid.noticedPlayer = false;
     const brain = state.brains.get(squid);
-    if (brain) { brain.hunting = false; brain.assist = null; squid.assistingHunt = false; brain.searchLeft = 0; brain.visible = false; brain.sightClock = 0; brain.sampleAge = 0; brain.goal = null; brain.lifts.fill(null); }
+    if (brain) { brain.hunting = false; brain.assist = null; squid.assistingHunt = false; brain.searchLeft = 0; brain.visible = false; brain.sightClock = 0; brain.sampleAge = 0; brain.goal = null; brain.lifts.fill(null); brain.footTargets.fill(null); brain.curveTargets?.fill(null); }
     if (squid.surfaceGrips) squid.surfaceGrips.fill(null);
   }
   if (world.threat?.kind === "adult-squid") world.threat = { active: false, distance: Infinity, message: "" };
@@ -828,13 +977,19 @@ export function updateAdultSquids(world, dt, resolveContacts) {
     coordinateSquidHunt(world,adults,sightings,state.time,(squid,create=true)=>create?brainFor(state,squid):state.brains.get(squid));
     for (const squid of adults) {
       if (unavailablePrey(squid)) continue;
-      const sleeping = !world.squidEncounter && !squid.feeding && !state.brains.get(squid)?.assist && (!finitePoint(world.player) || distance(squid, eye(world.player)) > 2500);
+      const sleeping = !world.squidEncounter && !squid.feeding && !state.brains.get(squid)?.assist
+        && (!finitePoint(world.player) || distance(squid, eye(world.player)) > (squid.designVersion===2?ADULT_SQUID_AWAKE_DISTANCE:2500));
       if (sleeping) {
         state.awake.delete(squid);
-        const brain = state.brains.get(squid);
+        const brain = squid.designVersion===2?brainFor(state,squid):state.brains.get(squid);
         if (brain) {
           brain.searchLeft = 0; brain.goal = null; brain.hunting = false; squid.activeArm = null; squid.noticedPlayer = false; brain.lifts.fill(null);
+          brain.footTargets.fill(null);brain.curveTargets?.fill(null);
           if (squid.surfaceGrips) squid.surfaceGrips.fill(null);
+          if(squid.designVersion===2&&advanceFarSquidPatrol(squid,brain,STEP,state.time)){
+            squid.orientation=adultSwimmingOrientation(squid,squidSeabedPatrolGoal(squid,brain),false,.25);
+            settleFarSquidArms(squid,state.time);
+          }
         }
         continue;
       }
@@ -844,7 +999,8 @@ export function updateAdultSquids(world, dt, resolveContacts) {
       }
       const brain = brainFor(state,squid);
       const noticed = Boolean(sightings.get(squid)),assisting=Boolean(brain.assist&&!noticed),sharing=world.squidEncounter?.partnerId===squid.id;
-      const meal = squid.designVersion === 2 ? chooseSquidPrey(world, squid, STEP, noticed || assisting || brain.searchLeft > 0 || Boolean(world.squidEncounter)) : null;
+      const roaming=squid.designVersion===2&&squidSeabedSwimPhase(squid,state.time).active;
+      const meal = squid.designVersion === 2 ? chooseSquidPrey(world, squid, STEP, noticed || assisting || roaming || brain.searchLeft > 0 || Boolean(world.squidEncounter)) : null;
       const attacking = noticed && !meal?.held && !state.cooldown && !world.squidEncounter;
       if (world.squidEncounter && !canGrab) { releaseAdultSquid(world); continue; }
       const actorState = Object.create(state);
@@ -853,7 +1009,7 @@ export function updateAdultSquids(world, dt, resolveContacts) {
       const target = meal ? { ...meal.target, z: meal.target.z - EYE_HEIGHT * .5 } : assisting ? {...brain.assist.point,z:brain.assist.point.z-EYE_HEIGHT} : world.player;
       brain.rerouteLeft = Math.max(0, brain.rerouteLeft - STEP);
       ADULT_SQUID_BEHAVIOR_TREE.tick({ world, squid, state: actorState, brain, noticed, meal });
-      chooseArm(squid, attacking || Boolean(meal), actorState); squid.noticedPlayer = noticed;
+      chooseArm(squid, attacking || Boolean(meal), actorState,target); squid.noticedPlayer = noticed;
       advanceSurfaceGrips(squid, brainFor(actorState, squid));
       const previousPose = typeof resolveContacts === "function" ? {
         x: squid.x, y: squid.y, z: squid.z, orientation: getSquidOrientation(squid),

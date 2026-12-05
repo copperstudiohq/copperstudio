@@ -9,12 +9,14 @@ import {attachIsopodToSurface,updateIsopodSurface} from './isopod-surface.js';
 import {updateCrabMovement} from './crab-movement.js';
 import {poseLifecycleWorm} from './cave-sand-worms.js';
 import {woodlonGround,updateWoodlonYoung} from './woodlons.js';
+import {getFlowerSlugGround,updateFlowerSlugYoung} from './flower-slugs.js';
+import {SLUG_REFUGE,getSlugColonyHome,getSlugColonyDescriptor,getSlugFounderHome} from './flower-slug-colonies.js';
 import {EXTENDED_FAMILIES,RED_FISH_BROOD_VARIANTS,isExtendedFamily,sameFamilyHabitat,familyRadius,familyNurseryPoints,updateFamilyYoung} from './wildlife-family-habitats.js';
 import {removePenguinOffspring,PENGUIN_CHICK_GROW_SECONDS} from './penguin-lifecycle.js';
 
 const runtimes=new WeakMap(),speciesIds=Object.keys(WILDLIFE_LIFECYCLES);
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n));
-const available=a=>a&&!a.lifecycleInactive&&!a.squidHeldBy&&!(a.squidRespawnIn>0);
+const available=a=>a&&!a.lifecycleInactive&&!a.squidHeldBy&&!(a.squidRespawnIn>0)&&!(a.wormRespawnIn>0);
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const youngId=(species,index)=>`wildlife-${species}-young-${index}`;
@@ -27,7 +29,29 @@ function fixedNest(world,animal,species){
  const x=Number.isFinite(animal.homeX)?animal.homeX:animal.x,y=Number.isFinite(animal.homeY)?animal.homeY:animal.y;
  const ice=species==='hogwong'?highestIceAt(world.platforms??[],x,y):null;
  return {id:animal.id,x,y,z:ice?getIceSurfaceHeight(ice,x,y):species==='sand-worm'?(getSulfuricGround(x,y)??animal.z):animal.z,
-  platformId:ice?.id??animal.platformId,habitat:animal.habitat,targetBoneId:animal.targetBoneId,variant:animal.variant,lengthMeters:animal.lengthMeters,packId:animal.packId,species};
+  platformId:ice?.id??animal.platformId,habitat:animal.habitat,targetBoneId:animal.targetBoneId,variant:animal.variant,lengthMeters:animal.lengthMeters,packId:animal.packId,slugColonyId:animal.slugColonyId,slugHomeSlot:animal.slugHomeSlot,species};
+}
+
+/** A completed relocation changes one named prepared home. Mirror it into the
+ * canonical family nest and replacement template before courtship can reset it.
+ * Existing children keep their own origin descriptor when a parent departs. */
+function syncSlugHomes(world,rt){
+ for(const record of world.wildlifeLifecycle.adults){
+  if(record.species!=='flower-slug')continue;
+  const animal=rt.actors.get(record.id),home=getSlugColonyDescriptor(animal);if(!home)continue;
+  record.slugHome={patchId:home.patchId,slot:home.slot};
+  const nest=rt.nests.get(record.id);
+  if(nest.slugColonyId===home.patchId&&nest.slugHomeSlot===home.slot)continue;
+  const z=getFlowerSlugGround(world,null,home.x,home.y);if(z===null)continue;
+  Object.assign(nest,{x:home.x,y:home.y,z,slugColonyId:home.patchId,slugHomeSlot:home.slot});
+  Object.assign(rt.templates.get(record.id),{x:home.x,y:home.y,z,homeX:home.x,homeY:home.y,slugColonyId:home.patchId,slugHomeSlot:home.slot});
+  delete rt.templates.get(record.id).slugMigration;
+ }
+ for(const record of world.wildlifeLifecycle.offspring){
+  if(record.species!=='flower-slug'||!['juvenile','mature'].includes(record.stage))continue;
+  const animal=rt.young.get(record.id);if(animal.lifecycleInactive)continue;
+  const home=getSlugColonyDescriptor(animal);if(home)record.slugHome={patchId:home.patchId,slot:home.slot};
+ }
 }
 
 /** Stable render-only young slots share the original species' instanced batches.
@@ -38,6 +62,7 @@ export function initializeWildlifeLifecycle(world){
  for(const species of speciesIds){
   const spec=WILDLIFE_LIFECYCLES[species],originals=founders(world,species),population=[...originals];
   originals.forEach((animal,index)=>{
+   if(species==='flower-slug')delete animal.slugMigration;
    const record=initialAdult(animal,species,index);
    adults.push(record);rt.actors.set(animal.id,animal);rt.nests.set(animal.id,fixedNest(world,animal,species));rt.templates.set(animal.id,structuredClone(animal));
    Object.assign(animal,{lifecycleInactive:false,lifecycleStage:'adult',lifecycleScale:1,lifecycleAge:record.age/spec.lifespan,lifecycleSpeedScale:1,lifecycleCourting:false});
@@ -77,7 +102,7 @@ function pairDistance(a,b,species){
  return best;
 }
 const eligible=(record,animal)=>record.stage==='adult'&&record.cooldown<=0&&available(animal)
- &&!animal.huntPreyId&&(record.species!=='sand-worm'||animal.behavior==='patrol')
+ &&!animal.huntPreyId&&!animal.wormHuntedBy&&!animal.slugMigration&&(record.species!=='sand-worm'||animal.behavior==='patrol')
  &&(record.species!=='sulfur-lizard'||animal.state!=='retreating')
  &&(!['frost-hound','void-fish'].includes(record.species)||['patrolling','courting'].includes(animal.state));
 
@@ -126,7 +151,9 @@ function updatePairs(world,rt,dt){
   if(a.courtship<spec.courtship)continue;
   const slot=freeYoungSlot(world,a,aa);
   if(slot){
-   world.wildlifeLifecycle.offspring.push({id:slot,species:a.species,parentIds:[a.id,b.id],nestId:a.id,stage:spec.brood,age:0});
+   const child={id:slot,species:a.species,parentIds:[a.id,b.id],nestId:a.id,stage:spec.brood,age:0};
+   if(a.species==='flower-slug'){const home=getSlugColonyDescriptor(aa);if(home)child.slugHome={patchId:home.patchId,slot:home.slot};}
+   world.wildlifeLifecycle.offspring.push(child);
    a.cooldown=b.cooldown=spec.cooldown;
   }
   for(const r of[a,b]){r.mateId=null;r.courtship=0;clearCourt(rt.actors.get(r.id),rt.nests.get(r.id));}
@@ -140,7 +167,10 @@ function* nurseryPoints(world,nest,species,index){
  const radii=species==='hogwong'?[90,115,145]:species==='isopod'?[80,105,135,165]:species==='woodlon'?[26,42,62]:[22,38,55,0];
  for(const radius of radii)for(let turn=0;turn<8;turn++){
   const angle=index*.91+turn*Math.PI/4,x=nest.x+Math.cos(angle)*radius,y=nest.y+Math.sin(angle)*radius;
-  if(species==='woodlon'){
+  if(species==='flower-slug'){
+   if(nest.slugColonyId===SLUG_REFUGE.id&&Math.hypot(x-SLUG_REFUGE.x,y-SLUG_REFUGE.y)>SLUG_REFUGE.radius-15)continue;
+   const z=getFlowerSlugGround(world,nest,x,y);if(z!==null&&Math.abs(z-nest.z)<18)yield{x,y,z};
+  }else if(species==='woodlon'){
    const z=woodlonGround(world,nest,x,y);if(z!==null&&Math.abs(z-nest.z)<18)yield{x,y,z};
   }else if(species==='hogwong'){
    const z=hogwongGround(world,x,y);if(z!==null&&highestIceAt(world.platforms??[],x,y)?.id===nest.platformId)yield{x,y,z};
@@ -157,6 +187,7 @@ function* nurseryPoints(world,nest,species,index){
 function bodyEnvelope(animal,species,scale=animal.lifecycleScale??1){
  if(isExtendedFamily(species))return{radius:familyRadius({...animal,lifecycleScale:scale},species),centerZ:species==='sulfur-lizard'?10*scale:0};
  if(species==='woodlon')return{radius:14*scale,centerZ:13.5*scale};
+ if(species==='flower-slug')return{radius:10*scale,centerZ:8*scale};
  if(species==='hogwong')return{radius:55*scale,centerZ:27*scale};
  if(species==='isopod'){const size=animal.size??1;return{radius:54*size,centerZ:0};}
  return{radius:12*scale,centerZ:22*scale};
@@ -172,7 +203,8 @@ function nurseryClear(rt,animal,species,point,envelope){
 }
 
 function activateYoung(world,rt,record){
- const animal=rt.young.get(record.id),nest=rt.nests.get(record.nestId),index=Number(record.id.split('-').at(-1));
+ const animal=rt.young.get(record.id),origin=rt.nests.get(record.nestId),index=Number(record.id.split('-').at(-1));
+ const home=record.species==='flower-slug'&&getSlugColonyHome(record.slugHome),nest=home?{...origin,x:home.x,y:home.y,z:getFlowerSlugGround(world,null,home.x,home.y),slugColonyId:home.patchId,slugHomeSlot:home.slot}:origin;
  const template=rt.templates.get(record.nestId),spec=WILDLIFE_LIFECYCLES[record.species];
  const growth=clamp(record.age/spec.growth),scale=record.species==='sand-worm'?getWormNurseryState(record.age).scale:spec.birthScale+(1-spec.birthScale)*growth;
  const envelope=bodyEnvelope({...template,size:(template.size??1)*scale},record.species,scale);
@@ -183,6 +215,7 @@ function activateYoung(world,rt,record){
   if(record.species!=='sand-worm'&&!nurseryClear(rt,animal,record.species,point,envelope))continue;
   for(const key of Object.keys(animal))delete animal[key];
   Object.assign(animal,structuredClone(template),point,{id:record.id,species:record.species,homeX:point.x,homeY:point.y,lifecycleRenderOnly:true,lifecycleRevision:revision,lifecycleInactive:false,lifecycleStage:record.stage,lifecycleScale:scale,lifecycleSpeedScale:1,growth,lifecycleCourting:false});
+  if(home)Object.assign(animal,{slugColonyId:home.patchId,slugHomeSlot:home.slot});
   delete animal.squidHeldBy;delete animal.squidRespawnIn;delete animal.huntPreyId;
   for(const key of['surfaceSpine','surfaceOrientation','surfaceContact','surfaceNormal','surfaceForward'])delete animal[key];
   if(record.species==='isopod'){
@@ -200,7 +233,7 @@ function syncViews(world,rt){
   const spec=WILDLIFE_LIFECYCLES[record.species],animal=rt.young.get(record.id),nest=rt.nests.get(record.nestId),growing=record.stage==='juvenile'||record.stage==='mature';
   if(!growing){
    animal.lifecycleInactive=true;
-   if(record.species==='woodlon'||record.species==='frost-hound'||record.species==='void-fish')continue; // Internal live pregnancy has no egg or pouch model.
+   if(record.species==='woodlon'||record.species==='flower-slug'||record.species==='frost-hound'||record.species==='void-fish')continue; // Internal live pregnancy has no egg or pouch model.
    const parent=rt.actors.get(record.nestId),p=spec.brood==='gestating'&&available(parent)?parent:nest;
    world.wildlifeBroods.push({id:record.id,species:record.species,stage:record.stage,parentIds:[...record.parentIds],nestId:nest.id,x:p.x,y:p.y,z:p.z,count:1,progress:clamp(record.age/spec.incubation)});continue;
   }
@@ -226,6 +259,7 @@ function successorFor(world,rt,record,id=null,reservedIds=null){
   const home=rt.nests.get(o.nestId),young=rt.young.get(o.id);
   return (!id||o.id===id)&&(!reserved.has(o.id)||o.id===record.successorId)&&available(young)&&o.species===record.species&&o.stage==='mature'
    &&(record.species!=='woodlon'||home.targetBoneId===nest.targetBoneId&&home.platformId===nest.platformId&&home.habitat===nest.habitat)
+   &&(record.species!=='flower-slug'||young.slugColonyId===actor.slugColonyId)
    &&(!isExtendedFamily(record.species)||sameFamilyHabitat(home,nest,record.species))&&Math.hypot(home.x-nest.x,home.y-nest.y)<spec.mateRange*2;
  });
  return child?{record:child,animal:rt.young.get(child.id)}:null;
@@ -239,7 +273,7 @@ function ageAdults(world,rt,dt){
    if(!record.mateId)clearCourt(animal,rt.nests.get(record.id));
    animal.lifecycleInactive=false;animal.lifecycleStage='adult';animal.lifecycleScale=1;animal.lifecycleAge=record.age/spec.lifespan;
    animal.lifecycleSpeedScale=1-.4*clamp((animal.lifecycleAge-.75)/.25);
-   if(animal.squidHeldBy||animal.squidRespawnIn>0||world.sandWormEncounter?.wormId===animal.id)continue;
+   if(animal.squidHeldBy||animal.squidRespawnIn>0||animal.wormRespawnIn>0||animal.slugMigration||world.sandWormEncounter?.wormId===animal.id)continue;
    record.age=Math.min(spec.lifespan,record.age+dt);record.cooldown=Math.max(0,record.cooldown-dt);
    if(record.age<spec.lifespan)continue;
    const successor=successorFor(world,rt,record,null,reserved);if(!successor)continue; // Keep a viable local population until a real generation can take over.
@@ -273,9 +307,11 @@ export function updateWildlifeLifecycle(world,dt){
  if(!Number.isFinite(dt)||dt<=0)return;
  if(!runtimes.has(world))initializeWildlifeLifecycle(world);
  const delta=Math.min(dt,.05),rt=runtimes.get(world),state=world.wildlifeLifecycle;state.clock+=delta;
+ syncSlugHomes(world,rt);
  ageAdults(world,rt,delta);
  for(const record of [...state.offspring]){
   const spec=WILDLIFE_LIFECYCLES[record.species];
+  if((record.stage==='juvenile'||record.stage==='mature')&&rt.young.get(record.id)?.wormRespawnIn>0)continue;
   if(record.stage==='gestating'){
    const mother=state.adults.find(a=>a.id===record.nestId);
    if(mother?.stage==='dead'){state.offspring.splice(state.offspring.indexOf(record),1);continue;}
@@ -285,7 +321,7 @@ export function updateWildlifeLifecycle(world,dt){
   if((record.stage==='gestating'||record.stage==='incubating')&&record.age>=spec.incubation){
    const age=record.age;record.stage='juvenile';record.age=0;
    if(!activateYoung(world,rt,record)){record.stage=spec.brood;record.age=Math.min(age,spec.incubation);}
-   else if((world.noticeTime??0)<=0&&distance(world.player,rt.young.get(record.id))<250){const names={'crab':'Red Root Crab','isopod':'Gold Rock Bug','hogwong':'Hogwong','woodlon':'Woodlon','sand-worm':'Crobonic Artic Sulfur Worm','sulfur-lizard':'Sulfur Maw Lizard','red-fish':'Red Fish','frost-hound':'Frost Hound','void-fish':'Void Fish'};world.notice=`A young ${names[record.species]} has ${spec.brood==='gestating'&&record.species!=='isopod'?'been born':'hatched'}.`;world.noticeTime=6;}
+   else if((world.noticeTime??0)<=0&&distance(world.player,rt.young.get(record.id))<250){const names={'crab':'Red Root Crab','isopod':'Gold Rock Bug','hogwong':'Hogwong','woodlon':'Woodlon','flower-slug':'Flower Slug','sand-worm':'Crobonic Artic Sulfur Worm','sulfur-lizard':'Sulfur Maw Lizard','red-fish':'Red Fish','frost-hound':'Frost Hound','void-fish':'Void Fish'};world.notice=`A young ${names[record.species]} has ${spec.brood==='gestating'&&record.species!=='isopod'?'been born':'hatched'}.`;world.noticeTime=6;}
   }else if(record.stage==='juvenile'&&record.age>=spec.growth){record.stage='mature';record.age=spec.growth;}
   else if(record.stage==='mature'&&record.age>=spec.growth+spec.lifespan){
    if(state.adults.some(a=>a.successorId===record.id))record.age=spec.growth+spec.lifespan;
@@ -303,6 +339,7 @@ export function updateWildlifeLifecycle(world,dt){
  for(const young of world.wildlifeYoung){
   if(young.lifecycleInactive||!near(young))continue;
   if(young.species==='isopod')updateIsopodSurface(world,young,state.clock,delta);
+  else if(young.species==='flower-slug')updateFlowerSlugYoung(world,young,delta);
   else if(isExtendedFamily(young.species)){
    const record=state.offspring.find(o=>o.id===young.id);updateFamilyYoung(world,young,rt.actors.get(record.nestId),young.species,delta,rt.populations.get(young.species));
   }
@@ -318,6 +355,7 @@ export function updateWildlifeLifecycle(world,dt){
 
 export function snapshotWildlifeLifecycle(world){
  if(!runtimes.has(world))initializeWildlifeLifecycle(world);
+ syncSlugHomes(world,runtimes.get(world));
  return structuredClone(world.wildlifeLifecycle);
 }
 
@@ -328,7 +366,7 @@ export function validateWildlifeLifecycle(value,world){
  const known=new Map();for(const species of speciesIds)for(const a of founders(world,species))known.set(a.id,species);
  // Add only wholly absent later populations; partial cohorts remain invalid.
  const woodlons=world.woodlons??[],sources=[...value.adults];
- for(const species of['woodlon',...EXTENDED_FAMILIES,'crobon-bird'])if(!sources.some(a=>a?.species===species)){
+ for(const species of['woodlon','flower-slug',...EXTENDED_FAMILIES,'crobon-bird'])if(!sources.some(a=>a?.species===species)){
   if(value.offspring.some(o=>o?.species===species))fail('young progress without parents');
   sources.push(...founders(world,species).map((a,i)=>initialAdult(a,species,i)));
  }
@@ -339,7 +377,12 @@ export function validateWildlifeLifecycle(value,world){
   for(const [key,max]of [['age',spec.lifespan],['generation',1e6],['cooldown',spec.cooldown],['remaining',WILDLIFE_DEATH_SECONDS],['courtship',spec.courtship]])if(!Number.isFinite(source[key])||source[key]<0||source[key]>max)fail(`adult ${key}`);
   if(!Number.isInteger(source.generation)||source.mateId!==null&&(known.get(source.mateId)!==source.species||source.mateId===source.id))fail('mate');
   if(source.successorId!==undefined&&source.successorId!==null&&typeof source.successorId!=='string')fail('successor identity');
-  return{id:source.id,species:source.species,age:source.age||0,generation:source.generation,cooldown:source.cooldown||0,stage:source.stage,remaining:source.remaining||0,mateId:source.mateId,courtship:source.courtship||0,successorId:source.successorId??null};
+  const record={id:source.id,species:source.species,age:source.age||0,generation:source.generation,cooldown:source.cooldown||0,stage:source.stage,remaining:source.remaining||0,mateId:source.mateId,courtship:source.courtship||0,successorId:source.successorId??null};
+  if(source.species==='flower-slug'){
+   const home=source.slugHome===undefined?getSlugFounderHome(source.id):getSlugColonyHome(source.slugHome);
+   if(!home||getFlowerSlugGround(world,null,home.x,home.y)===null)fail('slug colony');record.slugHome={patchId:home.patchId,slot:home.slot};
+  }
+  return record;
  });
  const byId=new Map(adults.map(a=>[a.id,a]));for(const adult of adults)if(adult.mateId&&(adult.stage!=='adult'||byId.get(adult.mateId)?.mateId!==adult.id))fail('asymmetric courtship');
  const slots=new Set(),offspring=value.offspring.map(source=>{
@@ -355,7 +398,12 @@ export function validateWildlifeLifecycle(value,world){
    if(!sameFamilyHabitat(...parents,source.species)||source.species==='red-fish'&&source.id!==youngId('red-fish',RED_FISH_BROOD_VARIANTS.indexOf(parents[0].variant)))fail('family habitat or variant');
   }
   if(![spec.brood,'juvenile','mature'].includes(source.stage)||!Number.isFinite(source.age)||source.age<0||source.age>(source.stage===spec.brood?spec.incubation:source.stage==='juvenile'?spec.growth:spec.growth+spec.lifespan)||source.stage==='mature'&&source.age<spec.growth)fail('young age or stage');
-  return{id:source.id,species:source.species,parentIds:[...source.parentIds],nestId:source.nestId,stage:source.stage,age:source.age||0};
+  const record={id:source.id,species:source.species,parentIds:[...source.parentIds],nestId:source.nestId,stage:source.stage,age:source.age||0};
+  if(source.species==='flower-slug'){
+   const home=getSlugColonyHome(source.slugHome??byId.get(source.nestId)?.slugHome);if(!home||getFlowerSlugGround(world,null,home.x,home.y)===null)fail('young slug colony');
+   record.slugHome={patchId:home.patchId,slot:home.slot};
+  }
+  return record;
  });
  const reservations=new Set();
  for(const adult of adults)if(adult.successorId){
@@ -375,6 +423,15 @@ export function validateWildlifeLifecycle(value,world){
 export function restoreWildlifeLifecycle(world,value){
  const valid=validateWildlifeLifecycle(value,world);initializeWildlifeLifecycle(world);world.wildlifeLifecycle=valid;
  const rt=runtimes.get(world);
- for(const record of valid.adults){const age=record.age/WILDLIFE_LIFECYCLES[record.species].lifespan;Object.assign(rt.actors.get(record.id),{lifecycleInactive:record.stage==='dead',lifecycleStage:record.stage,lifecycleScale:1,lifecycleAge:age,lifecycleSpeedScale:1-.4*clamp((age-.75)/.25)});}
+ for(const record of valid.adults){
+  const animal=rt.actors.get(record.id),age=record.age/WILDLIFE_LIFECYCLES[record.species].lifespan;
+  Object.assign(animal,{lifecycleInactive:record.stage==='dead',lifecycleStage:record.stage,lifecycleScale:1,lifecycleAge:age,lifecycleSpeedScale:1-.4*clamp((age-.75)/.25)});
+  if(record.species==='flower-slug'){
+   const home=getSlugColonyHome(record.slugHome),z=getFlowerSlugGround(world,null,home.x,home.y);
+   if(z===null)fail('unsupported slug colony');
+   Object.assign(animal,{x:home.x,y:home.y,z,homeX:home.x,homeY:home.y,slugColonyId:home.patchId,slugHomeSlot:home.slot});delete animal.slugMigration;
+  }
+ }
+ syncSlugHomes(world,rt);
  syncViews(world,rt);return world;
 }

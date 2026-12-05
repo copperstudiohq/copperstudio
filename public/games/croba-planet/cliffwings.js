@@ -48,30 +48,46 @@ function pose(world,actor,delta,initial=false){
  }
  const hunting=actor.huntTarget&&[actor.huntTarget.x,actor.huntTarget.y,actor.huntTarget.z].every(Number.isFinite);
  if(hunting){x=actor.huntTarget.x;y=actor.huntTarget.y;z=actor.huntTarget.z;blend=0;}
- const dx=x-actor.x,dy=y-actor.y,distance=Math.hypot(dx,dy),limit=(actor.travelling?400:700)*delta;
+ const dx=x-actor.x,dy=y-actor.y,distance=Math.hypot(dx,dy),maximum=actor.travelling?400:700;
+ // Build airspeed gradually and brake into a nest instead of changing from
+ // a stationary visit to full-speed pursuit in a single simulation frame.
+ const desired=Math.min(maximum,distance*3),incoming=clamp(actor.speed??180,0,maximum);
+ const airspeed=incoming+clamp(desired-incoming,-420*delta,260*delta),limit=airspeed*delta;
  let nextX=initial?x:actor.x+dx*(distance>limit?limit/(distance||1):1);
  let nextY=initial?y:actor.y+dy*(distance>limit?limit/(distance||1):1);
+ if(!initial&&blend===1&&distance<1){nextX=x;nextY=y;}
  if(!isInsidePerimeter('main',nextX,nextY,RADIUS)){
   const inside=closestPerimeterPoint('main',nextX,nextY,RADIUS);nextX=inside.x;nextY=inside.y;
  }
- const heading=distance>.001?Math.atan2(dy,dx):actor.heading;
+ const movedX=nextX-actor.x,movedY=nextY-actor.y,horizontal=Math.hypot(movedX,movedY);
+ const heading=horizontal>.001?Math.atan2(movedY,movedX):actor.heading;
  actor.clearanceIn=Math.max(0,actor.clearanceIn-delta);
  if(initial||blend<.98&&actor.clearanceIn<=0){actor.clearanceFloor=sampleClearance(world,nextX,nextY,heading);actor.clearanceIn=.5;}
  // Nest landings use their exact authored plane. Hunting can reach ground
  // prey with its rear talons; ordinary cruising keeps twelve metres clear.
  if(blend<.98)z=Math.max(z,(hunting?ground(world,nextX,nextY):actor.clearanceFloor)+(hunting?CLIFFWING_PERCH_METERS*25:CLEARANCE*(1-blend)));
- const nextZ=initial?z:actor.z+clamp(z-actor.z,-180*delta,180*delta);
- const travelled=Math.hypot(nextX-actor.x,nextY-actor.y,nextZ-actor.z);
+ const nextZ=initial||blend===1&&Math.abs(z-actor.z)<1?z:actor.z+clamp(z-actor.z,-180*delta,180*delta);
+ const movedZ=nextZ-actor.z,travelled=Math.hypot(movedX,movedY,movedZ);
  const turn=Math.atan2(Math.sin(heading-actor.heading),Math.cos(heading-actor.heading));
  actor.x=nextX;actor.y=nextY;actor.z=nextZ;actor.speed=initial?180:travelled/Math.max(delta,1e-6);
- actor.heading=initial?Math.atan2(site.inwardY*cos*550-ty*sin*850,site.inwardX*cos*550-tx*sin*850):actor.heading+turn*Math.min(1,delta*5);
- actor.pitch+= (clamp(Math.atan2(z-nextZ,Math.max(40,distance)),-.35,.35)-actor.pitch)*Math.min(1,delta*4);
- actor.bank+=(clamp(-turn*.8,-.35,.35)-actor.bank)*Math.min(1,delta*3);
+ const turnStep=clamp(turn*(1-Math.exp(-delta*5)),-1.8*delta,1.8*delta);
+ actor.heading=initial?Math.atan2(site.inwardY*cos*550-ty*sin*850,site.inwardX*cos*550-tx*sin*850):actor.heading+turnStep;
+ const climb=initial?0:Math.atan2(movedZ,Math.max(1,horizontal));
+ const flare=!hunting?blend*(1-blend)*.32:0;
+ actor.pitch+=(clamp(climb+flare,-.50,.50)-actor.pitch)*(1-Math.exp(-delta*4));
+ actor.bank+=(clamp(-turnStep/Math.max(delta,1e-6)*.20,-.44,.44)-actor.bank)*(1-Math.exp(-delta*3));
  actor.perchBlend=blend;actor.flapPhase=(clock*5.5+actor.member*1.2)%TAU;
  const settled=blend===1&&Math.hypot(actor.x-x,actor.y-y,actor.z-z)<1e-6;
  if(!hunting)actor.mode=settled?'perched':clock%12<3.2?'flap':'glide';
+ if(blend>.75&&nest&&!hunting){
+  const contact=smooth((blend-.75)/.25)*(1-smooth(Math.hypot(nextX-x,nextY-y,nextZ-z)/120));
+  const pitch=Math.atan2(-site.normalX*Math.cos(actor.heading)-site.normalY*Math.sin(actor.heading),site.normalZ);
+  const bank=-Math.atan2(site.normalX*Math.sin(actor.heading)-site.normalY*Math.cos(actor.heading),site.normalZ);
+  actor.pitch+=(pitch-actor.pitch)*contact;actor.bank+=(bank-actor.bank)*contact;
+ }
  if(actor.mode==='perched'&&nest){
-  actor.heading=nest.heading;
+  // Keep the arrival heading: forcing the nest's nominal direction here
+  // would turn an adult through half a circle at the instant its claws land.
   actor.pitch=Math.atan2(-site.normalX*Math.cos(actor.heading)-site.normalY*Math.sin(actor.heading),site.normalZ);
   actor.bank=-Math.atan2(site.normalX*Math.sin(actor.heading)-site.normalY*Math.cos(actor.heading),site.normalZ);
   // Fully landed young/parents remain attached to the real nest floor.

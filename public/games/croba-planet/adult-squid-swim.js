@@ -7,12 +7,12 @@ const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 export function adultSwimmingOrientation(squid, target, alert, dt) {
   const current=getSquidOrientation(squid);
   const dx=squid.x-squid.px,dy=squid.y-squid.py,dz=squid.z-squid.pz;
-  const horizontal=Math.hypot(dx,dy),moving=Math.hypot(horizontal,dz)>1e-6;
+  const horizontal=Math.hypot(dx,dy),moving=Math.hypot(horizontal,dz)>Math.max(1e-6,squid.seabedPatrolling?dt*4:0);
   const currentYaw=Math.atan2(2*(current.w*current.y+current.x*current.z),1-2*(current.x**2+current.y**2));
-  const yaw=alert ? Math.atan2(target.x-squid.x,target.y-squid.y)
-    : horizontal>1e-6 ? Math.atan2(dx,dy) : currentYaw;
+  const yaw=alert&&!squid.seabedPatrolling ? Math.atan2(target.x-squid.x,target.y-squid.y)
+    : horizontal>Math.max(1e-6,squid.seabedPatrolling?dt*4:0) ? Math.atan2(dx,dy) : currentYaw;
   const strength=moving?Math.min(1,Math.hypot(horizontal,dz)/(dt*75)):0;
-  const pitch=moving?clamp(.12*strength-.45*Math.atan2(dz,horizontal),-.3,.3):0;
+  const pitch=moving?clamp((squid.seabedWalking?.025:.12)*strength-.45*Math.atan2(dz,horizontal),-.3,.3):0;
   const turn=Math.atan2(Math.sin(yaw-currentYaw),Math.cos(yaw-currentYaw));
   const roll=clamp(-turn*.05,-.065,.065)*strength;
   const sx=Math.sin(pitch/2),cx=Math.cos(pitch/2),sy=Math.sin(yaw/2),cy=Math.cos(yaw/2),sz=Math.sin(roll/2),cz=Math.cos(roll/2);

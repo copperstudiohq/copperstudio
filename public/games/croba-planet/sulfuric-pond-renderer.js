@@ -7,7 +7,7 @@ import {SALT_CAVE_SHAFT} from './salt-cave.js';
 
 const TAU=Math.PI*2;
 
-/** Two shared draws for all three scalloped mineral rims and water surfaces. */
+/** Two shared draws for the prepared scalloped mineral rims and water surfaces. */
 export class SulfuricPondRenderer{
   constructor(materials){
     this.group=new THREE.Group();this.group.name='sulfuric-mineral-basins';this.disposed=false;this.time={value:0};

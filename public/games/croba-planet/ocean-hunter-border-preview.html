@@ -70,6 +70,6 @@ for(const name of['pointerup','pointercancel'])canvas.addEventListener(name,()=>
 document.addEventListener('visibilitychange',()=>{keys.clear();last=0;if(document.hidden)cancelAnimationFrame(frame);else frame=requestAnimationFrame(loop);});
 window.addEventListener('resize',()=>{scene?.resize();if(scene)draw();});
 window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);scene?.dispose();},{once:true});
-try{world=createWorld();scene=new Scene(canvas);scene.setRenderDistance(140);teleport();frame=requestAnimationFrame(loop);}
+try{world=createWorld();scene=new Scene(canvas,{previewNoFog:true});scene.setRenderDistance(140);teleport();frame=requestAnimationFrame(loop);}
 catch(error){status.textContent='The encounter could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba border encounter preview:',error);}
 </script></body></html>

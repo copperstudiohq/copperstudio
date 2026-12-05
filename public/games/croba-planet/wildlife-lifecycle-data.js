@@ -5,13 +5,14 @@ export const WILDLIFE_LIFECYCLES=Object.freeze(Object.fromEntries(Object.entries
  isopod:{group:'isopods',capacity:8,courtship:14,incubation:80,growth:240,lifespan:1350,cooldown:220,mateRange:1100,contact:95,birthScale:.25,brood:'gestating'},
  'sand-worm':{group:'sandWorms',capacity:2,courtship:16,incubation:100,growth:480,lifespan:1800,cooldown:300,mateRange:1800,contact:1800,birthScale:.02,brood:'incubating'},
  woodlon:{group:'woodlons',capacity:4,courtship:14,incubation:75,growth:240,lifespan:1500,cooldown:300,mateRange:250,contact:38,birthScale:.32,brood:'gestating'},
+ 'flower-slug':{group:'flowerSlugs',capacity:6,courtship:12,incubation:65,growth:180,lifespan:1300,cooldown:220,mateRange:150,contact:20,birthScale:.24,brood:'gestating'},
  'sulfur-lizard':{group:'sulfurLizards',capacity:2,courtship:14,incubation:80,growth:240,lifespan:1800,cooldown:300,mateRange:1100,contact:55,birthScale:.28,brood:'incubating'},
  'red-fish':{group:'redFish',capacity:4,courtship:12,incubation:65,growth:210,lifespan:1500,cooldown:240,mateRange:500,contact:30,birthScale:.25,brood:'incubating'},
  'frost-hound':{group:'frostHounds',capacity:3,courtship:16,incubation:95,growth:300,lifespan:1800,cooldown:330,mateRange:650,contact:110,birthScale:.3,brood:'gestating'},
  'void-fish':{group:'voidFish',capacity:3,courtship:16,incubation:100,growth:300,lifespan:2100,cooldown:330,mateRange:650,contact:110,birthScale:.3,brood:'gestating'},
  'crobon-bird':{group:'penguins',capacity:0,courtship:1,incubation:1,growth:150,lifespan:1800,cooldown:60,mateRange:1,contact:1,birthScale:.38,brood:'incubating'},
 }).map(([id,spec])=>[id,Object.freeze(spec)])));
-export const MAX_WILDLIFE_YOUNG=40;
+export const MAX_WILDLIFE_YOUNG=Object.values(WILDLIFE_LIFECYCLES).reduce((sum,spec)=>sum+spec.capacity,0);
 export const WILDLIFE_DEATH_SECONDS=25;
 
 /** Only a bred offspring's canonical age selects its nursery and migration.

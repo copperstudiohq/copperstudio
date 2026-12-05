@@ -1,4 +1,6 @@
 import { squidLocalToWorld } from './squid-frame.js';
+import { getSeabedHeight } from './seabed.js';
+import { squidCanSee } from './squid-intelligence.js';
 
 export const SQUID_PREY_RESPAWN_SECONDS = 12;
 const GROUPS = ['penguins', 'hogwongs', 'voidFish', 'frostHounds', 'jellyfish', 'redFish', 'tuskjawSharks', 'sulfurLizards', 'sandWorms', 'crabs', 'isopods', 'squids', 'centipedes', 'treeStalkers', 'adultSquids'];
@@ -96,10 +98,16 @@ export function chooseSquidPrey(world,squid,dt,playerPriority=false) {
     const scan=(state.scan.get(squid)??0)-dt;state.scan.set(squid,scan);
     if(scan<=0) {
       state.scan.set(squid,1);
-      const choices=GROUPS.flatMap(group=>world[group]??[]).filter(prey=>prey!==squid && finite(prey)
+      const bottomHunter=squid.designVersion===2;
+      const preferVoid=(squid.foragingChoice??0)%3!==2;
+      const choices=GROUPS.flatMap(group=>(world[group]??[]).map(prey=>({prey,group}))).filter(({prey})=>prey!==squid && finite(prey)
         && !unavailablePrey(prey) && prey.id!==world.squidEncounter?.squidId
         && prey.id!==world.treeStalkerEncounter?.stalkerId && prey.id!==world.centipedeEncounter?.hunterId && prey.id!==world.sandWormEncounter?.wormId
-        && distance(squid,prey)<1100).sort((a,b)=>distance(squid,a)-distance(squid,b)).slice(0,4);
+        && distance(squid,prey)<(bottomHunter?1650:1100))
+        .map(({prey,group})=>({prey,score:distance(squid,prey)-(bottomHunter?
+          group==='voidFish'&&preferVoid?1800:prey.z-getSeabedHeight(prey.x,prey.y)<300?180:0:0)}))
+        .sort((a,b)=>a.score-b.score).slice(0,8)
+        .filter(({prey})=>!bottomHunter||squidCanSee(world,squid,prey)).slice(0,4).map(({prey})=>prey);
       if(choices.length) {
         squid.foragingChoice=(squid.foragingChoice??0)+1;
         const prey=choices[((squid.seed??0)+squid.foragingChoice)%choices.length];

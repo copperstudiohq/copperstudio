@@ -4,12 +4,12 @@ import VisitCounter from "@/components/visit-counter";
 
 export const metadata = {
   title: "Photos & Videos — Copperstudio Games",
-  description: "Watch the Croba Planet and Rain & Copper gameplay trailers and explore the Copperstudio photo gallery.",
+  description: "Watch the Croba Planet and Rain & Copper gameplay trailers from Copperstudio Games.",
   alternates: { canonical: "/photos-videos/" },
   openGraph: {
     url: "/photos-videos/",
     title: "Photos & Videos — Copperstudio Games",
-    description: "Croba Planet and Rain & Copper trailers, with a closer look at the photo gallery.",
+    description: "Explore the worlds of Croba Planet and Rain & Copper in their gameplay trailers.",
   },
 };
 

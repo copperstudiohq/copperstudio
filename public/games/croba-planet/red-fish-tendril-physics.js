@@ -2,14 +2,13 @@ import { findIsopodSurfaceContact } from './isopod-surface.js';
 import { getSeabedHeight } from './seabed.js';
 import { wreckBodyPenetration } from './wreck-collision.js';
 import {getLifecycleScale} from './lifecycle-scale.js';
+import {RED_FISH_FILAMENT_ROOTS,RED_FISH_FILAMENT_LENGTH} from './red-fish-body-layout.js';
 
 export const RED_FISH_TENDRIL_SEGMENTS = 6;
-export const RED_FISH_TENDRIL_ROOTS = Object.freeze([
-  [-.01261, -.28755, .0957], [.01261, -.3259, .0957],
-  [-.01261, .28755, .0957], [.01261, .3259, .0957],
-].map(Object.freeze));
+export const RED_FISH_TENDRIL_ROOTS = RED_FISH_FILAMENT_ROOTS;
+export const RED_FISH_TENDRIL_LENGTH=RED_FISH_FILAMENT_LENGTH;
 
-const SCALE = 25, STEP = 1 / 120, LINK = .4 / RED_FISH_TENDRIL_SEGMENTS;
+const SCALE = 25, STEP = 1 / 120, LINK = RED_FISH_TENDRIL_LENGTH / RED_FISH_TENDRIL_SEGMENTS;
 const STATES = new WeakMap(), EPS = 1e-10;
 const finite = p => p && [p.x, p.y, p.z].every(Number.isFinite);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -19,12 +18,12 @@ const point = () => ({ x: 0, y: 0, z: 0 });
 // A fixed delicate rest curve. Every link has the same physical length; time
 // never enters the rest shape, so a stopped fish actually sheds its energy.
 const REST = RED_FISH_TENDRIL_ROOTS.map((root, chain) => {
-  const nodes = [root.slice()], side = chain < 2 ? -1 : 1, pair = chain % 2;
+  const nodes = [root.slice()], side = Math.sign(root[0]), pair = chain % 2;
   for (let i = 1; i <= RED_FISH_TENDRIL_SEGMENTS; i++) {
     const u = i / RED_FISH_TENDRIL_SEGMENTS, v = (i - 1) / RED_FISH_TENDRIL_SEGMENTS;
-    const dx = .010 * (Math.sin(u * Math.PI * 3 + pair) * u - Math.sin(v * Math.PI * 3 + pair) * v);
-    const dy = side * .014 * (Math.sin(u * Math.PI * 5 + pair * .7) * u - Math.sin(v * Math.PI * 5 + pair * .7) * v);
-    const dz = .4 * (u - v), ratio = LINK / Math.hypot(dx, dy, dz), previous = nodes.at(-1);
+    const dx = .004 * (Math.sin(u * Math.PI * 3 + pair) * u - Math.sin(v * Math.PI * 3 + pair) * v);
+    const dy = side * .005 * (Math.sin(u * Math.PI * 5 + pair * .7) * u - Math.sin(v * Math.PI * 5 + pair * .7) * v);
+    const dz = RED_FISH_TENDRIL_LENGTH * (u - v), ratio = LINK / Math.hypot(dx, dy, dz), previous = nodes.at(-1);
     nodes.push([previous[0] + dx * ratio, previous[1] + dy * ratio, previous[2] + dz * ratio]);
   }
   return nodes;

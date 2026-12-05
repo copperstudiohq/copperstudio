@@ -8,6 +8,7 @@ import {getStructureSupport,resolveStructureMovement,insideUniversalBase,nearbyB
 import {activeWorldRocks} from './rock-chipping.js';
 import {updateBuildPreview} from './tool-actions.js';
 import {initializeSulfurLizards,updateSulfurLizards,resolveSulfurLizardBodies} from './sulfur-lizards.js';
+import {initializeFlowerSlugs,updateFlowerSlugs} from './flower-slugs.js';
 import {initializeSandWorms,updateSandWorms,resolveSandWormBodies,notifySandWormJump,clearSandWormHunt} from './sand-worm.js';
 import {beginSandWormEncounter,updateSandWormEncounter,releaseSandWormEncounter} from './sand-worm-encounter.js';
 import {SULFURIC_LAND,getSulfuricGround,resolveSulfuricRocks} from './sulfuric-biome.js';
@@ -72,7 +73,7 @@ export const SURFACE_FEET = WATER_LEVEL - EYE_HEIGHT + 9;
 /** @typedef {{id:string,x:number,y:number,z:number,kind:string,label:string,collected:boolean}} Discovery */
 /** @typedef {{x:number,y:number,z:number,heading:number,warmth:number,oxygen:number,health:number,hunger:number,jumpTime:number,jumpBaseZ?:number,falling?:boolean,fallVelocity?:number,saltCaveId?:string,wetTime:number,jumping:boolean,swimming:boolean,underwater:boolean}} Player */
 /** @typedef {{id:number,startTime:number,reason:string}} RescueRecovery */
-/** @typedef {{mapId:string,seed:number,plants:import('./plant-renderer.js').PreparedPlant[],seaweed:import('./seaweed-renderer.js').SeaweedPatch[],forest:typeof import('./forest-data.js').PREPARED_FOREST,bestiary:Record<string,{firstSeenAt:number}>,treeStalkers:import('./tree-stalker.js').TreeStalker[],treeStalkerEncounter:import('./tree-stalker-encounter.js').TreeStalkerEncounter|null,player:Player,platforms:Platform[],submergedIce:Platform[],sandWormEncounter:import('./sand-worm-encounter.js').SandWormEncounter|null,wormRumble:number,sandWormThreat:{active:boolean,distance:number,message:string,kind?:string},sandWorms:import('./sand-worm.js').SandWorm[],sulfurLizards:import('./sulfur-lizards.js').SulfurLizard[],tuskjawSharks:import('./tuskjaw-shark.js').TuskjawShark[],redFish:import('./red-fish.js').RedFish[],crabs:import('./archipelago.js').Crab[],borders:import('./biomes.js').Border[],iceSpikes:import('./ice-spikes.js').IceSpike[],tubeCoral:import('./flora.js').TubeCoral[],hangingPlants:import('./flora.js').HangingPlant[],isopods:import('./fauna.js').Isopod[],squids:import('./squid-physics.js').Squid[],adultSquids:import('./squid-physics.js').Squid[],squidEncounter:import('./adult-squid.js').SquidEncounter|null,centipedeEncounter:import('./centipede-encounter.js').CentipedeEncounter|null,centipedes:import('./fauna.js').Centipede[],threat:{active:boolean,distance:number,message:string,kind?:'adult-squid'|'tree-stalker'|'tuskjaw-shark'|'sand-worm'},biome:string,items:Discovery[],ship:{x:number,y:number},beacons:{x:number,y:number}[],collected:number,complete:boolean,elapsed:number,notice:string,noticeTime:number,respawns:number,rescueRecovery:RescueRecovery|null,lastJumpInput:boolean}} World */
+/** @typedef {{mapId:string,seed:number,plants:import('./plant-renderer.js').PreparedPlant[],seaweed:import('./seaweed-renderer.js').SeaweedPatch[],forest:typeof import('./forest-data.js').PREPARED_FOREST,bestiary:Record<string,{firstSeenAt:number}>,treeStalkers:import('./tree-stalker.js').TreeStalker[],treeStalkerEncounter:import('./tree-stalker-encounter.js').TreeStalkerEncounter|null,player:Player,platforms:Platform[],submergedIce:Platform[],sandWormEncounter:import('./sand-worm-encounter.js').SandWormEncounter|null,wormRumble:number,sandWormThreat:{active:boolean,distance:number,message:string,kind?:string},sandWorms:import('./sand-worm.js').SandWorm[],sulfurLizards:import('./sulfur-lizards.js').SulfurLizard[],flowerSlugs:import('./flower-slugs.js').FlowerSlug[],tuskjawSharks:import('./tuskjaw-shark.js').TuskjawShark[],redFish:import('./red-fish.js').RedFish[],crabs:import('./archipelago.js').Crab[],borders:import('./biomes.js').Border[],iceSpikes:import('./ice-spikes.js').IceSpike[],tubeCoral:import('./flora.js').TubeCoral[],hangingPlants:import('./flora.js').HangingPlant[],isopods:import('./fauna.js').Isopod[],squids:import('./squid-physics.js').Squid[],adultSquids:import('./squid-physics.js').Squid[],squidEncounter:import('./adult-squid.js').SquidEncounter|null,centipedeEncounter:import('./centipede-encounter.js').CentipedeEncounter|null,centipedes:import('./fauna.js').Centipede[],threat:{active:boolean,distance:number,message:string,kind?:'adult-squid'|'tree-stalker'|'tuskjaw-shark'|'sand-worm'},biome:string,items:Discovery[],ship:{x:number,y:number},beacons:{x:number,y:number}[],collected:number,complete:boolean,elapsed:number,notice:string,noticeTime:number,respawns:number,rescueRecovery:RescueRecovery|null,lastJumpInput:boolean}} World */
 /** @typedef {{x:number,y:number,jump?:boolean,ascend?:boolean,dive?:boolean,swimVertical?:number}} Input */
 
 const WALK_SPEED = 150;
@@ -97,6 +98,7 @@ export function createWorld() {
   initializeTuskjawSharks(world);
   initializeOceanHunters(world);
   initializeSulfurLizards(world);
+  initializeFlowerSlugs(world);
   initializeSandWorms(world);
   initializeCaveWorms(world);
   initializeCliffwings(world);
@@ -740,6 +742,7 @@ export function updateWorld(world, input, dt, options = {}) {
       : "Arctic biome. Broken ice, towering glaciers, and one giant hunting centipede.");
   }
   updateSulfurLizards(world,delta);
+  updateFlowerSlugs(world,delta);
   const wormBitten=updateSandWorms(world,delta);
   const bitingWorm=wormBitten&&world.sandWorms.find(worm=>worm.id===world.lastSandWormBiterId);
   if(bitingWorm&&player.health<=0&&beginSandWormEncounter(world,bitingWorm)){updateBestiary(world);return;}

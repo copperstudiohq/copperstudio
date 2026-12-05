@@ -6,24 +6,25 @@ import {getWildlifeRenderPopulation} from './wildlife-lifecycle.js';
 import {getSulfuricGround} from './sulfuric-biome.js';
 import {createCreatureSurfaceMaps,applyCreatureSurface} from './creature-materials.js';
 import {createBackgroundSmokeTexture} from './background-smoke-texture.js';
+import {WormContinuousBody} from './worm-continuous-body.js';
 
 const X=new THREE.Vector3(1,0,0),Z=new THREE.Vector3(0,0,1);
 
 /** Clip each armored section against its local soil plane, keeping buried
  * geometry hidden even during emergence; no global clipping or terrain holes. */
-function soilClip(material){
+function soilClip(material,instanced=true){
   const previous=material.onBeforeCompile.bind(material),key=material.customProgramCacheKey.bind(material);
   material.onBeforeCompile=shader=>{
     previous(shader);
     shader.vertexShader=`attribute vec3 wormSoil;varying float wormBurial;\n${shader.vertexShader}`
-      .replace('#include <project_vertex>',`vec4 wormWorld=instanceMatrix*vec4(transformed,1.);
-        vec2 soilOffset=wormWorld.xz-instanceMatrix[3].xz;
+      .replace('#include <project_vertex>',`vec4 wormWorld=${instanced?'instanceMatrix*vec4(transformed,1.)':'vec4(transformed,1.)'};
+        vec2 soilOffset=${instanced?'wormWorld.xz-instanceMatrix[3].xz':'vec2(0.)'};
         wormBurial=wormWorld.y-wormSoil.x-dot(soilOffset,wormSoil.yz);
         #include <project_vertex>`);
     shader.fragmentShader=`varying float wormBurial;\n${shader.fragmentShader}`
       .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(wormBurial<0.)discard;');
   };
-  material.customProgramCacheKey=()=>`${key()}|sand-worm-local-soil-v1`;return material;
+  material.customProgramCacheKey=()=>`${key()}|sand-worm-local-soil-v2-${instanced?'instance':'skin'}`;return material;
 }
 
 /** One shared articulated model on every device: 47 armor rings, a hollow head,
@@ -33,6 +34,9 @@ export class SandWormRenderer{
     this.group=new THREE.Group();this.group.name='sulfur-sand-worm';this.disposed=false;
     this.geometry=buildSandWormAnatomy();this.maps=createCreatureSurfaceMaps('scarred-armor',256);
     this.armor=soilClip(applyCreatureSurface(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.71}),this.maps,.42));
+    this.undershellMaterial=soilClip(applyCreatureSurface(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.85}),this.maps,.25),false);
+    this.undershell=new WormContinuousBody(SAND_WORM_RENDER_CAPACITY,SAND_WORM_SEGMENTS,this.undershellMaterial,'sand-worm-continuous-undershell');
+    this.group.add(this.undershell.mesh);
     const segmentBox=this.geometry.segment.boundingBox,headBox=this.geometry.head.boundingBox;
     this.segmentRadius=new THREE.Vector2(Math.max(Math.abs(segmentBox.min.x),segmentBox.max.x),Math.max(Math.abs(segmentBox.min.y),segmentBox.max.y));
     this.headScale=SAND_WORM_WIDTH_METERS/(headBox.max.x-headBox.min.x);
@@ -77,6 +81,7 @@ export class SandWormRenderer{
   }
   update(world,_time,reducedMotion=false,camera,quality={}){
     if(this.disposed)return;let body=0,heads=0,plates=0,mounds=0,dust=0;
+    this.undershell.reset();
     this.time.value=Number.isFinite(world.elapsed)?world.elapsed:0;this.dustMotion.value=reducedMotion?0:1;
     for(const animal of getWildlifeRenderPopulation(world,'sand-worm')){
       const scale=Math.max(.02,Math.min(1,Number.isFinite(animal.lifecycleScale)?animal.lifecycleScale:1));
@@ -88,6 +93,7 @@ export class SandWormRenderer{
         worm=sampleJuvenileSandWorm(animal,this.time.value,target);
       }
       if(!worm.segments?.length)continue;
+      if(worm.segments.some(s=>s.z+s.radius>s.ground-10))this.undershell.add(worm.segments,getSulfuricGround);
       const headScale=this.headScale*scale;
       for(let i=0;i<worm.segments.length;i++){
         const s=worm.segments[i],front=worm.segments[Math.max(0,i-1)],back=worm.segments[Math.min(worm.segments.length-1,i+1)];
@@ -127,10 +133,12 @@ export class SandWormRenderer{
       mesh.count=count;if(count){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.boundingSphere.radius+=padding*2;}
     }
     this.dustGeometry.attributes.wormDust.needsUpdate=true;
+    this.undershell.finish();
   }
   dispose(){
     if(this.disposed)return;this.disposed=true;Object.values(this.meshes).forEach(m=>m.dispose());Object.values(this.geometry).forEach(g=>g.dispose());
     this.armor.dispose();this.maps.dispose();this.mounds.dispose();this.moundGeometry.dispose();this.moundMaterial.dispose();
+    this.undershell.dispose();this.undershellMaterial.dispose();
     this.dust.dispose();this.dustGeometry.dispose();this.dustMaterial.dispose();this.dustTexture.dispose();this.group.removeFromParent();this.group.clear();
   }
 }
