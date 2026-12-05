@@ -18,7 +18,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, textarea:focus-vis
 .site-header { min-height: 104px; display: flex; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 1px solid var(--line); }
 .wordmark { display: inline-flex; gap: 9px; align-items: center; min-height: 44px; font-size: 25px; font-weight: 600; letter-spacing: -1.1px; white-space: nowrap; }
 .brand-mark { display: block; flex-shrink: 0; width: 32px; height: 32px; margin-right: 4px; object-fit: contain; }
-.site-header nav { display: flex; gap: 26px; align-items: center; }
+.site-header nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 22px; align-items: center; }
 .nav-link { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; font-weight: 600; white-space: nowrap; }
 .nav-link:hover { color: var(--copper); text-decoration: underline; text-underline-offset: 6px; }
 .trailers { padding-block: 30px 38px; border-bottom: 1px solid var(--line); scroll-margin-top: 24px; }
@@ -244,7 +244,7 @@ kbd { display: inline-block; font-family: inherit; min-width: 24px; text-align: 
   .shell { width: calc(100% - 48px); }
   .site-header { min-height: 100px; gap: 6px 12px; flex-wrap: wrap; padding-block: 14px; }
   .wordmark { font-size: 22px; }
-  .site-header nav { flex-wrap: wrap; gap: 0 22px; }
+  .site-header nav { flex-wrap: wrap; justify-content: flex-start; gap: 0 22px; }
   .hero { padding-top: 38px; }
   .hero-content { display: block; padding: 26px 0 32px; }
   h1 { font-size: clamp(3.7rem, 9vw, 5.5rem); }

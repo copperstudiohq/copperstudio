@@ -25,10 +25,10 @@ export const trailers = [
   },
   {
     id: "croba-sulfur-lands",
-    title: "Croba Planet: Sulfur Lands",
+    title: "Croba Planet",
     description: "Mineral plains, Root-Fig gardens and erupting turquoise springs.",
     format: "Game footage · No music",
-    duration: "0:30",
+    duration: "1:00",
     width: 1280,
     height: 720,
     video: "/trailers/croba-sulfur-lands.mp4",
