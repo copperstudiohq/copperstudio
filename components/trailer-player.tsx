@@ -28,7 +28,7 @@ export default function TrailerPlayer({ trailer, placement }: TrailerPlayerProps
       {inGallery ? (
         <figcaption>
           <div className="trailer-title-row">
-            <h2 id={titleId}>{trailer.title}</h2>
+            <h3 id={titleId}>{trailer.title}</h3>
             <span className="trailer-duration" aria-label={`Duration ${trailer.duration}`}>{trailer.duration}</span>
           </div>
           <p id={descriptionId}>{trailer.description}</p>
