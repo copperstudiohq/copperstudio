@@ -1,4 +1,5 @@
 import {getSaltCave} from './salt-cave.js';
+import {sulfurArchWaterLevel} from './sulfur-arch-water.js';
 import {PREPARED_BASIN_CAVES} from './basin-expansion-data.js';
 import {EYE_HEIGHT,WATER_LEVEL,getIceSection,pointInPolygon} from './terrain.js';
 
@@ -103,7 +104,7 @@ export function basinCaveBarrier(x,y,z,height=EYE_HEIGHT,radius=5){
 }
 
 export function basinWaterLevel(player){
- return getSaltCave(player.x,player.y,player.z)?.waterLevel??getBasinCave(player.x,player.y,player.z+EYE_HEIGHT)?.cave.waterLevel??WATER_LEVEL;
+ return getSaltCave(player.x,player.y,player.z)?.waterLevel??getBasinCave(player.x,player.y,player.z+EYE_HEIGHT)?.cave.waterLevel??sulfurArchWaterLevel(player)??WATER_LEVEL;
 }
 export const playerIsUnderwater=player=>Boolean(player.swimming&&player.z+EYE_HEIGHT<basinWaterLevel(player));
 const solidIce=(world,p)=>[...world.platforms,...world.submergedIce??[]]

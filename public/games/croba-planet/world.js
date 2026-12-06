@@ -12,6 +12,8 @@ import {initializeFlowerSlugs,updateFlowerSlugs} from './flower-slugs.js';
 import {initializeSandWorms,updateSandWorms,resolveSandWormBodies,notifySandWormJump,clearSandWormHunt} from './sand-worm.js';
 import {beginSandWormEncounter,updateSandWormEncounter,releaseSandWormEncounter} from './sand-worm-encounter.js';
 import {SULFURIC_LAND,getSulfuricGround,resolveSulfuricRocks} from './sulfuric-biome.js';
+import {getSulfurArchSupport,isSulfurArchCanyon,resolveSulfurArchMovement} from './sulfur-arch-canyon.js';
+import {stepSulfurArchPondPlayer} from './sulfur-arch-water.js';
 import {updateWoodlons,resolveWoodlonBodies} from './woodlons.js';
 import {getBasinCave,basinCaveBarrier,stepBasinCavePlayer,playerIsUnderwater} from './basin-caves.js';
 import { initializeRedFish, updateRedFish } from './red-fish.js';
@@ -131,7 +133,8 @@ function orangeCliffSupport(world,x,y){
 
 function getLandHeight(world,x,y,cliffHeight=orangeCliffSupport(world,x,y)?.z??null){
   const forest=getForestHeight(world,x,y),sulfur=getSulfuricGround(x,y);
-  const land=forest===null?sulfur:sulfur===null?forest:Math.max(forest,sulfur);
+  let land=forest===null?sulfur:sulfur===null?forest:Math.max(forest,sulfur);
+  if(isSulfurArchCanyon(x,y)){const arch=getSulfurArchSupport(x,y,world.player?.z??land,8,world.sulfurCanyonPieces);if(arch)land=Math.max(land??-Infinity,arch.z);}
   return cliffHeight===null?land:land===null?cliffHeight:Math.max(land,cliffHeight);
 }
 
@@ -628,11 +631,12 @@ export function updateWorld(world, input, dt, options = {}) {
   const beforeMovement = { x: player.x, y: player.y, z: player.z };
   const previousSaltCave=player.saltCaveId;
   const previousCave=player.basinCaveId;
-  const caveMoved=stepSaltCavePlayer(world,input,dx,dy,delta,getSulfuricGround)||stepBasinCavePlayer(world,input,dx,dy,delta);
+  const caveMoved=stepSaltCavePlayer(world,input,dx,dy,delta,getSulfuricGround)||stepSulfurArchPondPlayer(world,input,dx,dy,delta,getSulfuricGround)||stepBasinCavePlayer(world,input,dx,dy,delta);
   if(!caveMoved){
     // New raised rock can intersect an older expedition pose. Clear that body
     // sideways before swimming/ground support can pull it onto a distant top.
     Object.assign(player,resolveOrangeCliffMovement(player,player,EYE_HEIGHT,PLAYER_RADIUS,world.borders));
+    if(isSulfurArchCanyon(player.x,player.y))Object.assign(player,resolveSulfurArchMovement(player,player,EYE_HEIGHT,PLAYER_RADIUS,world.sulfurCanyonPieces));
     Object.assign(beforeMovement,{x:player.x,y:player.y,z:player.z});
     const jumpPressed = Boolean(input.jump);
     if (jumpPressed && !world.lastJumpInput && !player.swimming)
@@ -686,6 +690,7 @@ export function updateWorld(world, input, dt, options = {}) {
     resolveBasinMerchCollision(world);
     resolveCrobanMangoCollision(world);
     resolveSulfuricRocks(player,PLAYER_RADIUS);
+    if(isSulfurArchCanyon(player.x,player.y)||isSulfurArchCanyon(beforeMovement.x,beforeMovement.y))Object.assign(player,resolveSulfurArchMovement(beforeMovement,player,EYE_HEIGHT,PLAYER_RADIUS,world.sulfurCanyonPieces));
     resolveSulfurLizardBodies(world,getWildlifeRenderPopulation(world,'sulfur-lizard'));
     resolveSandWormBodies(world);
     Object.assign(player, resolveSquidMovement(world, beforeMovement, player));
@@ -731,7 +736,7 @@ export function updateWorld(world, input, dt, options = {}) {
       ? "Violet Spruce Forest biome. Purple woodland, sheltered clearings, and a trail through the hills."
       : biome === 'salt-cave' ? 'Salt Cave. Hot sulfur seeps cloud the mineral halls. Avoid bubbling ground. The cliff and geyser shaft remain your exits.'
       : biome === 'sulfuric-land' ? 'Sulfuric Land. Vast mineral hills, geyser ponds and a burrowing armored sand worm. The southern arch returns to Shell Field.'
-      : biome === 'jellyfish-spires' ? 'Jellyfish Spires. Deep volcanic towers rise from charcoal gravel. Purple lantern jellies drift beside barnacle-covered stone.'
+      : biome === 'jellyfish-spires' ? 'Jellyfish Spires. Low outcrops and towering volcanic spikes rise from the rocky basin. Purple moss, pale barnacles and lantern jellies mark the way.'
       : biome === "blue-ocean"
       ? "Blue ocean biome. Dark water, orange cliffs, and Gold Rock Bugs below the waves."
       : biome === 'shell-field' ? 'Shell Field. A long pale-stone shelf slopes into the deep ocean, with schools of red and gray fish.'

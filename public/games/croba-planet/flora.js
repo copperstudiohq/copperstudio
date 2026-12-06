@@ -14,7 +14,7 @@ const LEAF_VEINS = [
 ];
 
 /** Individual hollow tube, with z at its ground attachment; dimensions use simulation units.
- * @typedef {{id:string,clusterId:string,x:number,y:number,z:number,height:number,radius:number,seed:number}} TubeCoral
+ * @typedef {{id:string,clusterId:string,x:number,y:number,z:number,height:number,radius:number,seed:number,tilt?:number,cobalt?:boolean}} TubeCoral
  */
 /** A downward plant attached to a tapered glacier's bottom plane. z is the root, z-length the lowest frond.
  * @typedef {{id:string,platformId:string,x:number,y:number,z:number,length:number,width:number,seed:number,attachment:'underside'}} HangingPlant
@@ -164,7 +164,7 @@ function leafVeinTexture() {
   return texture;
 }
 
-/** Ten instanced batches render detailed blue tubes and glowing purple fronds.
+/** Shared instanced batches render blue tubes and glowing purple fronds.
  * Animation uses the caller's simulation clock, so pausing also pauses the flora.
  */
 export class FloraRenderer {
@@ -173,10 +173,10 @@ export class FloraRenderer {
     this.group = new THREE.Group();
     this.group.name = "croba-arctic-flora";
     this.materials = {
-      blue: new THREE.MeshStandardMaterial({ color: 0x237fa8, roughness: 0.82, emissive: 0x073045, emissiveIntensity: 0.035, vertexColors: true }),
-      inner: new THREE.MeshStandardMaterial({ color: 0x021b2c, roughness: 0.95, side: THREE.BackSide, vertexColors: true }),
-      rim: new THREE.MeshStandardMaterial({ color: 0x328fb0, roughness: 0.76, emissive: 0x092d3f, emissiveIntensity: 0.025, vertexColors: true }),
-      dark: new THREE.MeshBasicMaterial({ color: 0x010811 }),
+      blue: new THREE.MeshStandardMaterial({ color: 0x6a9cff, roughness: 0.76, vertexColors: true }),
+      inner: new THREE.MeshStandardMaterial({ color: 0x274ba6, roughness: 0.91, vertexColors: true }),
+      rim: new THREE.MeshStandardMaterial({ color: 0x7db0ff, roughness: 0.62, vertexColors: true }),
+      dark: new THREE.MeshBasicMaterial({ color: 0x020817 }),
       vine: new THREE.MeshStandardMaterial({ color: 0x8134cf, roughness: 0.55, emissive: 0x6419bc, emissiveIntensity: 0.75 }),
       leaf: new THREE.MeshStandardMaterial({ color: 0xac55e9, roughness: 0.6, emissive: 0x7a24d5, emissiveIntensity: 0.8 }),
       bulb: new THREE.MeshStandardMaterial({ color: 0xbe79ff, emissive: 0x983cff, emissiveIntensity: 1.6, roughness: 0.4 }),
@@ -185,7 +185,7 @@ export class FloraRenderer {
         blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
     };
     this.surfaceMaps = { tube: createCreatureSurfaceMaps("tube-coral"), plant: createCreatureSurfaceMaps("skin") };
-    for (const texture of this.surfaceMaps.tube.textures) texture.repeat.set(2, 3);
+    for (const texture of this.surfaceMaps.tube.textures) texture.repeat.set(1, 2);
     for (const texture of this.surfaceMaps.plant.textures) texture.repeat.set(2, 2);
     for (const material of [this.materials.blue, this.materials.rim, this.materials.inner])
       applyCreatureSurface(material, this.surfaceMaps.tube, material === this.materials.blue ? 0.38 : material === this.materials.rim ? 0.28 : 0.18);
@@ -195,8 +195,6 @@ export class FloraRenderer {
     this.materials.leaf.emissiveMap = this.leafEmission;
     this.materials.vine.emissiveMap = this.surfaceMaps.plant.map;
     this.materials.bulb.emissiveMap = this.surfaceMaps.plant.map;
-    this.materials.ridge = this.materials.blue.clone();
-    this.materials.ridge.emissiveIntensity = 0.025;
     this.geometries = {
       ...createTubeCoralAnatomy(),
       stem: new THREE.CylinderGeometry(0.7, 1, 1, 5),
@@ -211,7 +209,6 @@ export class FloraRenderer {
       rim: instanced(this.group, this.geometries.rim, this.materials.rim, tubes.length, "open-blue-tube-rims"),
       bottom: instanced(this.group, this.geometries.bottom, this.materials.dark, tubes.length, "deep-tube-interiors"),
     };
-    this.ridges = instanced(this.group, this.geometries.ridge, this.materials.ridge, tubes.length, "blue-tube-organic-growth-scars");
     this.transform = new THREE.Object3D();
     this.leafMatrix = new THREE.Matrix4();
     this.up = new THREE.Vector3(0, 1, 0);
@@ -220,19 +217,24 @@ export class FloraRenderer {
     this.end = new THREE.Vector3();
     tubes.forEach((tube, index) => {
       const rng = random(tube.seed);
-      const tint = new THREE.Color().setScalar(0.78 + rng() * 0.22);
-      this.transform.position.set(tube.x / SCALE, tube.z / SCALE, tube.y / SCALE);
-      this.transform.rotation.set(0, rng() * TAU, 0);
+      const shade = 0.78 + rng() * 0.22;
+      const tint = tube.cobalt
+        ? new THREE.Color(.77,.82,1.08).multiplyScalar(shade)
+        : new THREE.Color().setScalar(shade);
+      const heading = rng() * TAU;
+      const tilt = (tube.tilt ?? 0) + (tube.cobalt ? .08 + rng() * .12 : 0);
+      // Cant the shallows colonies and seat the raised side of each base in the sand.
+      const inset = tube.cobalt ? Math.sin(tilt) * tube.radius * .72 : 0;
+      this.transform.position.set(tube.x / SCALE, (tube.z - inset) / SCALE, tube.y / SCALE);
+      this.transform.rotation.set(0, heading, tilt, 'YXZ');
       this.transform.scale.set(tube.radius / SCALE, tube.height / SCALE, tube.radius / SCALE);
       this.transform.updateMatrix();
       for (const mesh of Object.values(this.tubes)) {
         mesh.setMatrixAt(index, this.transform.matrix);
         if (mesh !== this.tubes.bottom) mesh.setColorAt(index, tint);
       }
-      this.ridges.setMatrixAt(index, this.transform.matrix);
-      this.ridges.setColorAt(index, tint);
     });
-    for (const mesh of [...Object.values(this.tubes), this.ridges]) {
+    for (const mesh of Object.values(this.tubes)) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
@@ -323,7 +325,7 @@ export class FloraRenderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    for (const mesh of [...Object.values(this.tubes), this.ridges, this.stems, this.leaves, this.veins, this.bulbs, this.halos]) mesh.dispose();
+    for (const mesh of [...Object.values(this.tubes), this.stems, this.leaves, this.veins, this.bulbs, this.halos]) mesh.dispose();
     Object.values(this.geometries).forEach((geometry) => geometry.dispose());
     Object.values(this.materials).forEach((material) => material.dispose());
     Object.values(this.surfaceMaps).forEach((maps) => maps.dispose());

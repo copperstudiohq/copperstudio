@@ -6,7 +6,7 @@ const SCALE = 25;
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** @typedef {{id:string,x:number,y:number,z:number,height:number,width:number,heading:number,seed:number,variant:number,normal?:number[]}} SeaweedPatch */
+/** @typedef {{id:string,x:number,y:number,z:number,height:number,width:number,heading:number,seed:number,variant:number,normal?:number[],rockId?:string}} SeaweedPatch */
 
 function random(seed) {
   let state = seed >>> 0;
@@ -88,11 +88,13 @@ class Fronds {
 export function blueSeaweedGeometry(variant = 0, detail = true) {
   const surface = new Fronds(), seed = 0xb1e000 + variant * 971;
   const stems = 3, segments = detail ? 9 : 5;
+  surface.tube(new THREE.Vector3(0, -0.065, 0), new THREE.Vector3(0, 0.045, 0),
+    0.078, 0.027, 0x698ea4, detail ? 7 : 5);
   for (let root = 0; root < (detail ? 9 : 5); root++) {
     const rng = random(seed + root * 37);
     const angle = root * 2.4 + variant, reach = 0.17 + rng() * 0.19;
-    surface.tube(new THREE.Vector3(0, 0.035, 0),
-      new THREE.Vector3(Math.cos(angle) * reach, 0.002, Math.sin(angle) * reach),
+    surface.tube(new THREE.Vector3(0, 0.028, 0),
+      new THREE.Vector3(Math.cos(angle) * reach, -0.022, Math.sin(angle) * reach),
       0.017, 0.003, 0x698ea4, detail ? 5 : 4);
   }
   for (let stem = 0; stem < stems; stem++) {
@@ -131,19 +133,19 @@ function leafMaterial(shared, time) {
       `#include <begin_vertex>
       #ifdef USE_INSTANCING
         float phase = instanceMatrix[3].x*.27 + instanceMatrix[3].z*.19;
-        float weight = smoothstep(.015,1.,position.y);
+        float weight = smoothstep(.055,1.,position.y);
         transformed.x += (sin(kelpTime*.62+phase+position.y*3.)*.09 + sin(kelpTime*.27+phase)*.045)*weight;
         transformed.z += cos(kelpTime*.48+phase+position.y*2.7)*.075*weight;
       #endif`);
   };
-  material.customProgramCacheKey = () => "croba-blue-seaweed-current-v1";
+  material.customProgramCacheKey = () => "croba-blue-seaweed-current-v2";
   return material;
 }
 
 /** The shader's height-weighted current reaches a fixed displacement envelope. */
 function updateKelpBounds(mesh) {
   const height = mesh.geometry.boundingBox.max.y;
-  const t = THREE.MathUtils.clamp((height - .015) / .985, 0, 1);
+  const t = THREE.MathUtils.clamp((height - .055) / .945, 0, 1);
   const weight = t * t * (3 - 2 * t);
   updateInstancedWindBounds(mesh, .135 * weight, .075 * weight);
 }

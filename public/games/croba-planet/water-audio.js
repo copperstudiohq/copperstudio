@@ -2,6 +2,8 @@ import {WATER_LEVEL} from './terrain.js';
 import {highestIceAt, getIceSurfaceHeight} from './ice-surface.js';
 import {getForestHeight} from './forest-terrain.js';
 import {getSulfuricGround} from './sulfuric-biome.js';
+import {cliffAirBlendAt} from './biomes.js';
+import {sampleWeather} from './weather-cycle.js';
 
 const sessions = new WeakMap(), buffers = new WeakMap();
 const finitePoint = point => Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z));
@@ -59,6 +61,7 @@ export function createWaterAudio(audio, {volume = .12} = {}) {
   let hasPrevious = false, px = 0, py = 0, pz = 0, previousTime = 0;
   let stableMode = 0, pendingMode = 0, stableFor = 0, lastSplash = 0, nextBubble = Infinity;
   let nextShoreCheck = 0, shore = false, seed = 0x5ea73, resolveEnded;
+  const weather={};
   const ended = new Promise(resolve => { resolveEnded = resolve; });
   const keep = (node, source = false) => { nodes.add(node); if (source) sources.add(node); return node; };
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -160,7 +163,10 @@ export function createWaterAudio(audio, {volume = .12} = {}) {
             if (player.z < WATER_LEVEL - 2 || player.z > WATER_LEVEL + 60) shore = false;
             else if (time >= nextShoreCheck || !hasPrevious || distance > 150) { shore = onShore(world, player); nextShoreCheck = time + .5; }
           }
-          levels(mode === 1 ? .5 : mode === 0 && shore ? .14 : 0, mode === 2 ? .65 : 0);
+          const cliffAir=mode===2?0:cliffAirBlendAt(player.x,player.y);
+          const wind=cliffAir>0?cliffAir*(.19+.45*sampleWeather(world.elapsed,weather).wind):0;
+          const wash=mode===1?.5:mode===0&&shore?.14:0;
+          levels(Math.round(Math.min(1,wash+wind)*100)/100,mode===2?.65:0);
           if (mode !== 2) {
             for (const bubble of bubbles) finishVoice(bubble, true);
             nextBubble = Infinity;

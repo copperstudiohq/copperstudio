@@ -15,8 +15,8 @@ const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
  * @param {number} [strength] */
 export function marineDetailPixels(image,strength=.6){
   const {width,height,data}=image??{};
-  if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||width>512||height>512||data?.length!==width*height*4)
-    throw new RangeError('Marine texture pixels must be a complete RGBA image between 2 and 512 pixels per side.');
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||height<2||width>1024||height>1024||data?.length!==width*height*4)
+    throw new RangeError('Marine texture pixels must be a complete RGBA image between 2 and 1024 pixels per side.');
   if(!Number.isFinite(strength)||strength<0||strength>4)throw new RangeError('Marine relief strength must be between 0 and 4.');
   const color=new Uint8Array(data.length),normal=new Uint8Array(data.length),luma=new Float32Array(width*height);
   for(let p=0;p<luma.length;p++){

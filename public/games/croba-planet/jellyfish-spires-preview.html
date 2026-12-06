@@ -7,32 +7,62 @@ import {Scene} from './scene.js';
 import {createWorld} from './world.js';
 import {getSeabedHeight} from './seabed.js';
 import {JELLYFISH_SPIRES_SPIRES} from './jellyfish-spires-data.js';
+import {PREPARED_SPIRE_BARNACLES} from './prepared-jelly-spires-life-data.js';
 import {updateLanternJellyfish} from './lantern-jellyfish.js';
 import {EYE_HEIGHT,WATER_LEVEL} from './terrain.js';
-import {getJellyfishSpiresCollision} from './jellyfish-spires.js';
+import {getJellyfishSpiresCollision,sampleJellyfishSpireSurface} from './jellyfish-spires.js';
 import {SPIRES_SUBMARINE_PREVIEWS} from './jelly-spires-submarine.js';
 const requestedView=new URLSearchParams(location.search).get('view');
 const submarineView=SPIRES_SUBMARINE_PREVIEWS.findIndex(view=>view.id===requestedView);
 let scene,world,index=requestedView==='gardens'?8:submarineView>=0?5+submarineView:requestedView==='gravel'?4:requestedView==='colonies'?3:requestedView==='ridges'?2:0,time=0,animating=false,frameId=0,lastFrame=0;
 const status=document.querySelector('#status'),button=document.querySelector('#animate');
-function draw(dt=0){scene.draw(world,time,dt,false);status.textContent=`JELLYFISH SPIRES · ${((WATER_LEVEL-world.player.z-EYE_HEIGHT)/25).toFixed(1)} m deep · ${animating?'Live movement':'Paused preview'}`;document.querySelector('#details').textContent='A gently rolling volcanic plain with marine plants and purple Crobon moss. Explore the detailed flooded submarine, now covered in plants, moss and barnacles. Animation pauses when this page is hidden.';}
+function draw(dt=0){const before=performance.now();scene.draw(world,time,dt,false);status.textContent=`JELLYFISH SPIRES · ${((WATER_LEVEL-world.player.z-EYE_HEIGHT)/25).toFixed(1)} m deep · ${animating?'Live movement':'Paused preview'}`;document.querySelector('#details').textContent=`${JELLYFISH_SPIRES_SPIRES.length} volcanic stacks, 7–19 m tall, with about 80% purple Crobon moss and 5% barnacle coverage. Marine gardens fill the rolling plain and flooded submarine. Animation pauses when this page is hidden.`;status.dataset.render=JSON.stringify({calls:scene.renderer.info.render.calls,triangles:scene.renderer.info.render.triangles,textures:scene.renderer.info.memory.textures,frameMs:performance.now()-before,x:world.player.x,y:world.player.y,z:world.player.z});}
+function clearCamera(pose){return pose.z>getSeabedHeight(pose.x,pose.y)+5&&[5,EYE_HEIGHT/2,EYE_HEIGHT].every(height=>!getJellyfishSpiresCollision({...pose,z:pose.z+height},30));}
+function lookAt(pose,target){
+  Object.assign(world.player,pose,{swimming:true,underwater:true});world.biome='jellyfish-spires';
+  const dx=target.x-pose.x,dy=target.y-pose.y,dz=target.z-pose.z-EYE_HEIGHT;
+  scene.setLook(Math.atan2(dx,-dy),Math.atan2(dz,Math.hypot(dx,dy)));draw();
+}
+function colonyView(){
+  // Frame a real supported colony rather than a fixed point above the old tall rocks.
+  const anchors=PREPARED_SPIRE_BARNACLES.filter(site=>site.spireId==='jelly-spire-0');
+  anchors.sort((a,b)=>Number(b.triangleIndex===76)-Number(a.triangleIndex===76));
+  for(const anchor of anchors){
+    const surface=sampleJellyfishSpireSurface(anchor.spireId,anchor.triangleIndex,anchor.u,anchor.v),n=surface.normal;
+    if(surface.z-getSeabedHeight(surface.x,surface.y)<70||Math.abs(n.z)>.65)continue;
+    for(const distance of[80,100,125,160,200]){
+      const pose={x:surface.x+n.x*distance,y:surface.y+n.y*distance,z:surface.z+n.z*distance-EYE_HEIGHT};
+      if(clearCamera(pose)){lookAt(pose,surface);return true;}
+    }
+  }
+  return false;
+}
 function viewpoint(){
+  if(requestedView==='reference'&&index===0){
+    const jelly=world.jellyfish.find(j=>j.id==='spire-giant-lantern-2');
+    for(let attempt=0;attempt<32;attempt++){
+      const angle=Math.PI/2+attempt*.24,distance=250+attempt*8,x=jelly.x+Math.cos(angle)*distance,y=jelly.y+Math.sin(angle)*distance;
+      const pose={x,y,z:jelly.z-150};
+      if(clearCamera(pose)){lookAt(pose,{x:jelly.x-60,y:jelly.y,z:jelly.z-80});return;}
+    }
+  }
   const slot=index%(6+SPIRES_SUBMARINE_PREVIEWS.length);
   if(slot===8){const x=14414.859398947367,y=-4321.300432631579,z=getSeabedHeight(x,y)+8,targetZ=getSeabedHeight(x+150,y)+15;Object.assign(world.player,{x,y,z,swimming:true,underwater:true});world.biome='jellyfish-spires';scene.setLook(Math.PI/2,Math.atan2(targetZ-z-EYE_HEIGHT,150));draw();return;}
   if(slot>=5){const view=SPIRES_SUBMARINE_PREVIEWS[slot-5];Object.assign(world.player,view.player,{swimming:true,underwater:true});world.biome='jellyfish-spires';scene.setLook(view.look.yaw,view.look.pitch);draw();return;}
-  const target=JELLYFISH_SPIRES_SPIRES[[8,16,24,0,0][slot]],baseAngle=[1.1,.3,-.9,2.1,0][slot];let pose;
-  if(slot===4){const x=14500,y=-4450;Object.assign(world.player,{x,y,z:getSeabedHeight(x,y)+8,swimming:true,underwater:true});world.biome='jellyfish-spires';scene.setLook(Math.PI/2,-.65);draw();return;}
-  if(slot===0||slot===2){Object.assign(world.player,slot===0?{x:14500,y:-4450,z:-2737.3359261}:{x:11700,y:-6200,z:-3418.0995331},{swimming:true,underwater:true});world.biome='jellyfish-spires';scene.setLook(Math.PI,-.2186689459);draw();return;}
-  if(slot===3){Object.assign(world.player,{x:10671.617798841655,y:-5502.884909963578,z:-3300.9038612103486,swimming:true,underwater:true});world.biome='jellyfish-spires';scene.setLook(.4289216161975879,-.1951294848048341);draw();return;}
+  const target=JELLYFISH_SPIRES_SPIRES[[8,16,73,16,0][slot]],baseAngle=[1.1,.3,-.38,2.1,0][slot];let pose;
+  if(slot===4){
+    const x=14500,y=-4450,z=getSeabedHeight(x,y)+25;
+    lookAt({x,y,z},{x:14303,y:-4510,z:getSeabedHeight(14303,-4510)+28});return;
+  }
+  if(slot===3&&colonyView())return;
   for(let attempt=0;attempt<32;attempt++){
-    const angle=baseAngle+attempt*.28,distance=[1000,450,780,500][slot]+attempt*18;
-    const x=target.x+Math.cos(angle)*distance,y=target.y+Math.sin(angle)*distance,z=getSeabedHeight(x,y)+[300,100,520,180][slot];
-    if([5,EYE_HEIGHT/2,EYE_HEIGHT].every(height=>!getJellyfishSpiresCollision({x,y,z:z+height},30))){pose={x,y,z};break;}
+    const angle=baseAngle+attempt*.28,distance=[650,320,645,320][slot]+attempt*18;
+    const x=target.x+Math.cos(angle)*distance,y=target.y+Math.sin(angle)*distance,z=getSeabedHeight(x,y)+[180,110,215,110][slot]-EYE_HEIGHT;
+    if(clearCamera({x,y,z})){pose={x,y,z};break;}
   }
   if(!pose)throw new Error('This viewpoint has no clear camera position.');
-  Object.assign(world.player,pose,{swimming:true,underwater:true});world.biome='jellyfish-spires';
-  const dx=target.x-pose.x,dy=target.y-pose.y,dz=target.z+target.height*.42-pose.z-EYE_HEIGHT;
-  scene.setLook(Math.atan2(dx,-dy),Math.atan2(dz,Math.hypot(dx,dy)));draw();
+  const floor=getSeabedHeight(target.x,target.y);
+  lookAt(pose,{x:target.x,y:target.y,z:floor+(target.bounds.maxZ-floor)*.5});
 }
 function advance(seconds=1){for(let i=0;i<Math.round(seconds*30);i++){updateLanternJellyfish(world,1/30);time+=1/30;world.elapsed=time;}draw(seconds);}
 function loop(now){if(!animating||document.hidden)return;if(now-lastFrame>=1000/15){lastFrame=now;advance(1/15);}frameId=requestAnimationFrame(loop);}
@@ -40,5 +70,5 @@ function stop(){animating=false;cancelAnimationFrame(frameId);button.textContent
 document.querySelector('#view').onclick=()=>{index++;viewpoint();};document.querySelector('#step').onclick=()=>advance();
 button.onclick=()=>{if(animating){stop();return;}animating=true;button.textContent='Pause movement';button.setAttribute('aria-pressed','true');lastFrame=0;frameId=requestAnimationFrame(loop);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('resize',()=>{if(scene&&world){scene.resize();draw();}});window.addEventListener('pagehide',()=>{stop();scene?.dispose();},{once:true});
-try{world=createWorld();scene=new Scene(document.querySelector('#world'),{previewNoFog:true,onInvalidate:()=>{if(scene&&world&&!animating&&!document.hidden)draw();}});scene.setRenderDistance(80);viewpoint();}catch(error){status.textContent='The preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba Jellyfish Spires preview:',error);}
+try{world=createWorld();scene=new Scene(document.querySelector('#world'),{onInvalidate:()=>{if(scene&&world&&!animating&&!document.hidden)draw();}});scene.setRenderDistance(80);viewpoint();}catch(error){status.textContent='The preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba Jellyfish Spires preview:',error);}
 </script></body></html>

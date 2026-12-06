@@ -42,14 +42,15 @@ export class ConceptSky {
     this.texture.generateMipmaps=false;this.texture.needsUpdate=true;
     this.material=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,toneMapped:false,
       uniforms:{clouds:{value:this.texture},horizon:{value:new THREE.Color()},zenith:{value:new THREE.Color(0x466a86)},
-        cloudTint:{value:new THREE.Color(0xe5f1f5)},cloudStrength:{value:.84},oceanSmoke:{value:0},smokeTime:{value:0},
+        cloudTint:{value:new THREE.Color(0xe5f1f5)},cloudStrength:{value:.84},oceanSmoke:{value:0},smokeTime:{value:0},windowCutoff:{value:-2},sulfurHaze:{value:0},
         sunDirection:{value:new THREE.Vector3(DEFAULT_DAY.sunX,DEFAULT_DAY.sunY,DEFAULT_DAY.sunZ)},daylight:{value:1},twilight:{value:0}},
       vertexShader:`varying vec2 vSkyUv;varying vec3 vSkyDirection;
         void main(){vSkyUv=uv;vSkyDirection=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader:`varying vec2 vSkyUv;varying vec3 vSkyDirection;
         uniform sampler2D clouds;uniform vec3 horizon,zenith,cloudTint;uniform float cloudStrength,oceanSmoke,smokeTime;
-        uniform vec3 sunDirection;uniform float daylight,twilight;
+        uniform vec3 sunDirection;uniform float daylight,twilight,windowCutoff,sulfurHaze;
         void main(){vec3 direction=normalize(vSkyDirection);
+          if(direction.y<windowCutoff)discard;
           float altitude=smoothstep(-.025,.75,direction.y);
           vec3 color=mix(horizon,zenith,pow(altitude,.65));
           float oceanView=max(oceanSmoke,smoothstep(.05,.35,direction.x)),cloudCover=0.;
@@ -78,6 +79,15 @@ export class ConceptSky {
           // Sun, moon and sparse stars share the existing sky draw. Crossing
           // dawn/dusk changes uniforms only, never light or material counts.
           float sunDot=dot(direction,sunDirection),moonDot=dot(direction,-sunDirection);
+          if(sulfurHaze>0.){
+            vec2 uv=vec2(vSkyUv.x*6.+smokeTime*.00016,direction.y*2.8);
+            float layer=texture2D(clouds,uv).r;
+            float wisps=texture2D(clouds,uv*vec2(1.7,2.4)+vec2(.31,layer*.27)).r;
+            float streak=smoothstep(.45,.70,layer*.58+wisps*.42)*smoothstep(.006,.12,direction.y);
+            float horizonGlow=exp(-max(0.,direction.y)*4.2)*(.45+.55*pow(max(0.,sunDot),2.));
+            color=mix(color,cloudTint*.98,streak*.56*sulfurHaze);
+            color+=vec3(.13,.077,.034)*horizonGlow*sulfurHaze*daylight;
+          }
           float horizonMask=smoothstep(-.025,.015,direction.y);
           float sunDisk=smoothstep(.99970,.99993,sunDot);
           float moonDisk=smoothstep(.99965,.99990,moonDot);
@@ -105,6 +115,8 @@ export class ConceptSky {
   }
 
   update(camera,horizon,underwater,blueOcean,forestBlend=0,forestAir=false,time=0,reducedMotion=false,cycle=DEFAULT_DAY,weather=null) {
+    this.material.uniforms.windowCutoff.value=-2;
+    this.material.uniforms.sulfurHaze.value=0;
     this.group.visible=!underwater;
     if(underwater)return;
     this.group.position.copy(camera.position);
@@ -124,7 +136,9 @@ export class ConceptSky {
     this.material.uniforms.twilight.value=cycle.twilight;
     this.material.uniforms.cloudStrength.value=(blueOcean ? .26 : .84)*(1-forestBlend)+.58*forestBlend;
     if(weather){
-      this.material.uniforms.cloudStrength.value=.35+.65*weather.cloudiness;
+      this.material.uniforms.cloudStrength.value=blueOcean||forestAir
+        ? THREE.MathUtils.lerp(this.material.uniforms.cloudStrength.value,.96,weather.storm)
+        : .35+.65*weather.cloudiness;
       this.material.uniforms.zenith.value.lerp(horizon,weather.cloudiness*.58);
       this.material.uniforms.cloudTint.value.lerp(horizon,weather.cloudiness*.3);
     }

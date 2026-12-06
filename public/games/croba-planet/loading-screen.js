@@ -18,6 +18,11 @@ export function showStartupError(document,error){
   finishLoading(document);
 }
 
+/** Give the browser a paint before synchronous world restore or reset work. */
+export function afterLoadingPaint(requestFrame) {
+  return new Promise(resolve => requestFrame(() => requestFrame(resolve)));
+}
+
 /** Artwork is optional: a missing or slow image never prevents playing. */
 export async function waitForLoadingArt(image, timeoutMs = 1500) {
   if (!image?.decode) return;
@@ -36,7 +41,7 @@ export async function bootGame({ document, requestFrame, loadGame, logger = cons
   if (screen) screen.hidden = false;
   try {
     await waitForLoadingArt(document.getElementById('loading-art'));
-    await new Promise(resolve => requestFrame(() => requestFrame(resolve)));
+    await afterLoadingPaint(requestFrame);
     await loadGame();
   } catch (error) {
     logger.error('Croba Planet failed to load:', error);

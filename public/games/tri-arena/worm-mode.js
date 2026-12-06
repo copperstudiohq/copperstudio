@@ -3,7 +3,7 @@ import { WormRenderer } from './worm-renderer.js';
 import { WORM_SKINS, wormSkin } from './worm-cosmetics.js';
 import { WORM_UPGRADE_CATALOG } from './worm-upgrades.js';
 import { WORM_HATS, WORM_TRAILS, normalizeWormCustomization } from './worm-accessories.js';
-import { WORM_CUSTOM_ENEMIES, WORM_CUSTOM_WAVE_COUNT, WORM_CUSTOM_MAX_COUNT, WORM_CUSTOM_MAX_WAVE_ENEMIES,
+import { WORM_CUSTOM_ENEMIES, WORM_CUSTOM_WAVE_COUNT, WORM_CUSTOM_MAX_COUNT, WORM_CUSTOM_MAX_WAVE_ENEMIES, WORM_CUSTOM_MAX_SEGMENTS,
   createWormCustomSetup, validateWormCustomSetup, readWormCustomSaves, saveWormCustomSetup, removeWormCustomSetup } from './worm-custom.js';
 
 const RECORD_KEY = 'rain-arena-worm-record-v1';
@@ -11,7 +11,7 @@ const EASY_RECORD_KEY = 'rain-arena-worm-easy-record-v1';
 const SKIN_KEY = 'rain-arena-worm-skin-v1';
 const CUSTOMIZATION_KEY = 'rain-arena-worm-customization-v1';
 const MENU_TABS = ['play', 'customize', 'custom'];
-const CUSTOM_UPGRADES = WORM_UPGRADE_CATALOG.filter(entry => Number.isFinite(entry.maxLevel));
+const CUSTOM_UPGRADES = WORM_UPGRADE_CATALOG.filter(entry => Number.isFinite(entry.maxLevel) && entry.id !== 'length');
 const CUSTOM_UPGRADE_LIMIT = CUSTOM_UPGRADES.reduce((sum, entry) => sum + entry.maxLevel, 0);
 const CONTROL_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight']);
 
@@ -68,12 +68,14 @@ export function bootWormMode() {
     'hat', 'trail', 'trail-symbol', 'trail-symbol-field', 'mini-skin', 'mini-hat', 'mini-trail', 'mini-trail-symbol',
     'mini-trail-symbol-field', 'difficulty', 'difficulty-help', 'survival-briefing', 'easy-briefing',
     'mini-description', 'tab-custom', 'panel-custom', 'custom-open', 'custom-briefing', 'custom-name', 'custom-saved',
-    'custom-save', 'custom-load', 'custom-delete', 'custom-wave-tabs', 'custom-wave-panel', 'custom-wave-total',
+    'custom-save', 'custom-load', 'custom-delete', 'custom-wave-tabs', 'custom-wave-panel', 'custom-wave-total', 'custom-segments', 'custom-body-total',
+    'custom-segments-range', 'custom-segments-minus', 'custom-segments-plus',
     'custom-enemies', 'custom-upgrade-total', 'custom-upgrades', 'custom-status', 'custom-play', 'custom-edit-paused',
     'custom-edit-dead', 'complete', 'complete-result', 'custom-retry', 'custom-edit-complete'].map(name => [name, get(`worm-${name}`)]));
   let pointer = null, frameId = 0, previous = performance.now(), lastHud = -Infinity, lastMode = null;
   let destroyed = false, failed = false, storage, menuTab = 'play', editingMini = false;
   let customDraft = createWormCustomSetup(), customWave = 0, customSaves = [];
+  let lastValidSegments = customDraft.segments;
   const enemyControls = new Map(), upgradeControls = new Map(), waveTabs = [];
   try { storage = localStorage; } catch (error) { console.info('[rain-arena:worm] Local storage unavailable:', error.message); }
   const records = {
@@ -126,7 +128,7 @@ export function bootWormMode() {
     const easy = game.state.difficulty === 'easy', custom = game.state.difficulty === 'custom';
     ui.difficulty.value = custom ? 'custom' : easy ? 'easy' : 'survival';
     document.body.dataset.difficulty = ui.difficulty.value;
-    text(ui['difficulty-help'], custom ? 'Play your five chosen waves with your starting upgrades. Edit the enemies and loadout in Custom Waves. No timed upgrade choices appear.'
+    text(ui['difficulty-help'], custom ? 'Play your five chosen waves with your starting body length and upgrades. Edit the enemies and loadout in Custom Waves. No timed upgrade choices appear.'
       : easy ? 'Easy starts fully upgraded with 10 little worms. Only bosses spawn, with no timed upgrade choices. Digging ground heals your worm. Clear a wave to skip straight to the next boss wave.'
       : 'Survive enemy waves and earn an upgrade every 30 seconds.');
     ui['survival-briefing'].hidden = easy || custom; ui['easy-briefing'].hidden = !easy;
@@ -195,16 +197,43 @@ export function bootWormMode() {
   }
   const sumLevels = upgrades => CUSTOM_UPGRADES.reduce((sum, entry) => sum + (Number.isFinite(upgrades?.[entry.id]) ? upgrades[entry.id] : 0), 0);
   const waveTotal = wave => Object.values(wave).reduce((sum, count) => sum + (Number.isFinite(count) ? count : 0), 0);
+  const startingSegments = setup => Math.min(WORM_CUSTOM_MAX_SEGMENTS, setup.segments + (setup.upgrades.length || 0) * 2);
+  const validSegmentCount = value => Number.isSafeInteger(value) && value >= 1 && value <= WORM_CUSTOM_MAX_SEGMENTS;
+  function syncSegmentControls(raw) {
+    const value = raw === '' ? NaN : Number(raw);
+    ui['custom-segments'].value = raw === '' ? '' : String(raw);
+    numberValidity(ui['custom-segments']);
+    if (validSegmentCount(value)) lastValidSegments = value;
+    ui['custom-segments-range'].value = String(lastValidSegments);
+    ui['custom-segments-range'].setAttribute('aria-valuetext', `${lastValidSegments} starting segments`);
+    ui['custom-segments-minus'].disabled = lastValidSegments <= 1;
+    ui['custom-segments-plus'].disabled = lastValidSegments >= WORM_CUSTOM_MAX_SEGMENTS;
+    updateCustomTotals();
+  }
+  function setCustomSegments(raw) {
+    const total = raw === '' ? NaN : Number(raw);
+    if (validSegmentCount(total)) {
+      // Old saves may carry a length upgrade with a health bonus. Keep that bonus
+      // where possible while exposing one exact total, rather than adding it twice.
+      const legacyLevel = Math.min(customDraft.upgrades.length || 0, Math.floor((total - 1) / 2));
+      customDraft.upgrades.length = legacyLevel;
+      customDraft.segments = total - legacyLevel * 2;
+    } else customDraft.segments = total;
+    syncSegmentControls(raw);
+  }
   function updateCustomTotals() {
     const total = waveTotal(customDraft.waves[customWave]);
     text(ui['custom-wave-total'], `WAVE ${customWave + 1} · ${total} / ${WORM_CUSTOM_MAX_WAVE_ENEMIES} ENEMIES`);
     ui['custom-wave-total'].dataset.invalid = String(total < 1 || total > WORM_CUSTOM_MAX_WAVE_ENEMIES);
     text(ui['custom-upgrade-total'], `${sumLevels(customDraft.upgrades)} / ${CUSTOM_UPGRADE_LIMIT} STARTING UPGRADE LEVELS`);
+    const bodyValid = validSegmentCount(customDraft.segments);
+    text(ui['custom-body-total'], bodyValid ? `STARTING BODY ${startingSegments(customDraft)} SEGMENTS` : 'Enter a whole starting segment count from 1 to 100.');
+    ui['custom-body-total'].dataset.invalid = String(!bodyValid);
     waveTabs.forEach((tab, index) => tab.setAttribute('aria-label', `Wave ${index + 1}, ${waveTotal(customDraft.waves[index])} enemies`));
   }
   function numberValidity(input) {
     const value = input.value === '' ? NaN : Number(input.value);
-    input.setAttribute('aria-invalid', String(!Number.isSafeInteger(value) || value < 0 || value > Number(input.max)));
+    input.setAttribute('aria-invalid', String(!Number.isSafeInteger(value) || value < Number(input.min) || value > Number(input.max)));
     return value;
   }
   function showCustomWave(index, focus = false) {
@@ -222,6 +251,8 @@ export function bootWormMode() {
   }
   function renderCustomEditor() {
     ui['custom-name'].value = customDraft.name;
+    const count = validSegmentCount(customDraft.segments) ? startingSegments(customDraft) : customDraft.segments;
+    syncSegmentControls(Number.isFinite(count) ? String(count) : '');
     for (const [id, input] of upgradeControls) {
       const level = customDraft.upgrades[id]; input.value = Number.isFinite(level) ? String(level) : ''; numberValidity(input);
     }
@@ -241,6 +272,8 @@ export function bootWormMode() {
     customStatus(`Loaded “${setup.name}”. Edit it, save it, or play your five waves.`);
   }
   function initializeCustomEditor() {
+    Object.assign(ui['custom-segments'], { min: '1', max: String(WORM_CUSTOM_MAX_SEGMENTS), step: '1' });
+    Object.assign(ui['custom-segments-range'], { min: '1', max: String(WORM_CUSTOM_MAX_SEGMENTS), step: '1' });
     for (let index = 0; index < WORM_CUSTOM_WAVE_COUNT; index++) {
       const tab = document.createElement('button'); tab.type = 'button'; tab.id = `worm-custom-wave-${index + 1}`;
       tab.textContent = `WAVE ${index + 1}`; tab.setAttribute('role', 'tab'); tab.setAttribute('aria-controls', 'worm-custom-wave-panel');
@@ -370,7 +403,7 @@ export function bootWormMode() {
         : state.mode === 'paused' ? 'BATTLEFIELD PAUSED' : phase + (state.nextWaveIn > 0 ? '' : threat));
     const loadout = custom ? CUSTOM_UPGRADES.filter(entry => state.customSetup.upgrades[entry.id] > 0)
       .map(entry => `${entry.name} ${state.customSetup.upgrades[entry.id]}`).join(' · ') : '';
-    text(ui['upgrade-next'], custom ? `LOADOUT ${sumLevels(state.customSetup.upgrades)} / ${CUSTOM_UPGRADE_LIMIT} · ${loadout || 'No starting upgrades'}`
+    text(ui['upgrade-next'], custom ? `STARTING BODY ${startingSegments(state.customSetup)} SEGMENTS · LOADOUT ${sumLevels(state.customSetup.upgrades)} / ${CUSTOM_UPGRADE_LIMIT} · ${loadout || 'No starting upgrades'}`
       : easy ? 'ALL UPGRADES MAXED' : state.mode === 'upgrade' ? 'SURVIVAL REWARD READY'
         : `UPGRADE IN ${Math.max(0, Math.ceil((state.upgrades?.nextAt ?? 30) - state.time))}s`);
     const miniCount = state.companions?.length || 0;
@@ -449,6 +482,12 @@ export function bootWormMode() {
   listen(ui['customize-link'], 'click', () => showMenuTab('customize'));
   listen(ui['custom-open'], 'click', () => showMenuTab('custom'));
   listen(ui['custom-name'], 'input', () => { customDraft.name = ui['custom-name'].value; });
+  for (const event of ['input', 'change']) {
+    listen(ui['custom-segments'], event, () => setCustomSegments(ui['custom-segments'].value));
+    listen(ui['custom-segments-range'], event, () => setCustomSegments(ui['custom-segments-range'].value));
+  }
+  listen(ui['custom-segments-minus'], 'click', () => setCustomSegments(Math.max(1, lastValidSegments - 1)));
+  listen(ui['custom-segments-plus'], 'click', () => setCustomSegments(Math.min(WORM_CUSTOM_MAX_SEGMENTS, lastValidSegments + 1)));
   listen(ui['custom-save'], 'click', saveCustomDraft);
   listen(ui['custom-saved'], 'change', () => {
     const selected = ui['custom-saved'].value !== '';

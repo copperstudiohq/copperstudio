@@ -2,14 +2,18 @@ import { createWormTerrain, terrainSolidAt, cutWormTerrain, terrainSupportY, adv
 import { WORM_BOSS_CATALOG, isWormBoss, wormBossesForWave, createWormBoss, updateWormBoss } from './worm-bosses.js';
 import { WORM_SKINS, wormSkin } from './worm-cosmetics.js';
 import { createWormUpgrades, wormUpgradeOffers, applyWormUpgrade, maximizeWormUpgrades } from './worm-upgrades.js';
-import { createWormSegment, wormBodyContact, damageWormVoxels, repairWormVoxels, wormDrillAvailable } from './worm-body.js';
+import { createWormSegment, wormBodyContact, damageWormVoxels, repairWormVoxels, wormDrillAvailable, WORM_MAX_SEGMENTS } from './worm-body.js';
 import { normalizeWormCustomization } from './worm-accessories.js';
 import { MINI_WORM_LIMIT, createMiniWorm, updateMiniWorms, setMiniWormSkin } from './worm-companions.js';
 import { createWormCustomSetup, validateWormCustomSetup } from './worm-custom.js';
+import { WORM_ENEMY_CATALOG, isEnemyWorm, createEnemyWorm, updateEnemyWorm, updateEnemyWormDamage } from './worm-enemies.js';
 
 /** Side-view voxel survival with recovering terrain. No browser dependencies. */
 export const WORM_WORLD = Object.freeze({ width: 2400, height: 1800, cell: 6, surfaceY: 900, gravity: 600 });
 export const WORM_LIMITS = Object.freeze({ enemies: 64, projectiles: 180, debris: 900, effects: 100, trails: 384, companions: MINI_WORM_LIMIT });
+export { WORM_MAX_SEGMENTS } from './worm-body.js';
+const PLAYER_PATH_STEP = 3;
+const PLAYER_PATH_HISTORY = (WORM_MAX_SEGMENTS - 1) * 16 * 2 + PLAYER_PATH_STEP * 2;
 const CELL = WORM_WORLD.cell, TAU = Math.PI * 2;
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -50,8 +54,12 @@ export function wormWavePlan(wave, difficulty = 'survival') {
   if (regularTotal && wave >= 3) types.push('gunner');
   if (regularTotal && wave >= 5) types.push('tank');
   if (regularTotal && wave >= 8) types.push('bomber');
+  const unlocked = regularTotal ? WORM_ENEMY_CATALOG.filter(entry => entry.unlockWave <= wave) : [];
+  const worms = unlocked.length ? Array.from({ length: Math.min(8, 1 + Math.floor(wave / 3), regularTotal) }, (_, index) =>
+    index === 0 ? unlocked.at(-1).id : unlocked[(wave + index - 1) % unlocked.length].id) : [];
+  types.push(...unlocked.map(entry => entry.id));
   const bosses = wormBossesForWave(wave);
-  return { wave, total: regularTotal + bosses.length, regularTotal, bosses, types: [...types, ...bosses], spawnInterval: Math.max(.16, 1.15 - wave * .045),
+  return { wave, total: regularTotal + bosses.length, regularTotal, bosses, worms, types: [...types, ...bosses], spawnInterval: Math.max(.16, 1.15 - wave * .045),
     speedScale: Math.min(1.8, 1 + (wave - 1) * .018), damageScale: Math.min(3, 1 + (wave - 1) * .035) };
 }
 
@@ -149,7 +157,7 @@ export class WormGame {
     const player = { x, y, angle: 0, facing: 1, hp: 100, maxHp: 100, energy: 100, boosting: false, speed: 0,
       hat: customization.hat, trail: customization.trail, trailSymbol: customization.trailSymbol, miniWormCount: 0,
       skin: this.selectedSkin || 'copper', maxEnergy: 100, energyRegen: 22, drillPower: 1, moveSpeedScale: 1, feedingScale: 1, extraSegments: 0,
-      scale, growth: 0, airborne: false, airVx: 0, airVy: 0, pathDistance: 0,
+      scale, growth: 0, startingSegments: 12, airborne: false, airVx: 0, airVy: 0, pathDistance: 0,
       path: [{ x, y, distance: 0 }, { x: x - 2048, y, distance: -2048 }],
       invulnerable: 0, drillSpin: 0, flash: 0,
       segments: Array.from({ length: 12 }, (_, index) => createWormSegment(x - index * 16 * scale, y, 0,
@@ -173,6 +181,8 @@ export class WormGame {
       maximizeWormUpgrades(this.state.player, this.state.upgrades);
     } else if (this.state.difficulty === 'custom') {
       const { player, upgrades, customSetup } = this.state;
+      player.startingSegments = customSetup.segments;
+      player.segments.length = Math.min(player.segments.length, customSetup.segments);
       for (const [id, level] of Object.entries(customSetup.upgrades)) for (let at = 0; at < level; at++) {
         upgrades.offered = [id];
         if (!applyWormUpgrade(player, upgrades, id)) throw new Error(`Could not apply custom worm upgrade: ${id}`);
@@ -182,7 +192,7 @@ export class WormGame {
       upgrades.offered = []; upgrades.nextAt = Infinity;
     }
     if (['easy', 'custom'].includes(this.state.difficulty)) {
-      this.growPlayer(); this.syncMiniWorms();
+      this.growPlayer(); this.followPlayerPath(); this.syncMiniWorms();
       repairWormVoxels(this.state.player, Infinity);
     }
     this.beginWave(1); this.emit('start'); return this.state;
@@ -325,10 +335,10 @@ export class WormGame {
     const counts = custom ? Object.entries(state.customSetup.waves[wave - 1]).filter(([, count]) => count > 0) : [];
     const queue = counts.flatMap(([type, count]) => Array(count).fill(type));
     const plan = custom ? { ...wormWavePlan(wave), total: queue.length,
-      regularTotal: queue.filter(type => !isWormBoss(type)).length, bosses: queue.filter(isWormBoss), types: counts.map(([type]) => type) }
+      regularTotal: queue.filter(type => !isWormBoss(type)).length, bosses: queue.filter(isWormBoss), worms: queue.filter(isEnemyWorm), types: counts.map(([type]) => type) }
       : wormWavePlan(wave, state.difficulty);
     state.wave = wave; state.wavePlan = plan; state.nextWaveIn = 0; state.spawnIn = 0;
-    state.pending = custom ? queue : [...plan.bosses, ...Array.from({ length: plan.regularTotal }, (_, index) => {
+    state.pending = custom ? queue : [...plan.bosses, ...plan.worms, ...Array.from({ length: plan.regularTotal - plan.worms.length }, (_, index) => {
       if (wave >= 8 && index % 7 === 0) return 'bomber';
       if (wave >= 5 && index % 5 === 0) return 'tank';
       if (wave >= 3 && index % 3 === 0) return 'gunner';
@@ -338,12 +348,19 @@ export class WormGame {
     this.updateRemaining(); this.emit('wave', { wave, total: plan.total, types: plan.types });
   }
   createEnemy(type, x, y) {
+    if (isEnemyWorm(type)) {
+      if (![x, y].every(Number.isFinite)) throw new TypeError('Enemy worms require finite world coordinates.');
+      return createEnemyWorm(type, x, y, { id: this.nextId++, facing: x < this.state.player.x ? 1 : -1 });
+    }
     if (isWormBoss(type)) {
       if (![x, y].every(Number.isFinite)) throw new TypeError('Worm bosses require finite world coordinates.');
-      const actor = createWormBoss(type, x, WORM_WORLD.surfaceY, { facing: x < this.state.player.x ? 1 : -1 });
+      const depth = type === 'copper-mega-drill' ? clamp(this.state.player.y, WORM_WORLD.surfaceY + 40, WORM_WORLD.height - 200) : WORM_WORLD.surfaceY;
+      const actor = createWormBoss(type, x, depth, { facing: x < this.state.player.x ? 1 : -1 });
       actor.id = this.nextId++;
-      actor.groundSurfaceY = WORM_WORLD.surfaceY;
-      actor.y = WORM_WORLD.surfaceY - (Number(actor.hover) || 0);
+      if (!actor.enemyWorm) {
+        actor.groundSurfaceY = WORM_WORLD.surfaceY;
+        actor.y = WORM_WORLD.surfaceY - (Number(actor.hover) || 0);
+      }
       return actor;
     }
     if (!Object.hasOwn(STATS, type)) throw new RangeError(`Unknown Worm Mode enemy: ${String(type)}`);
@@ -365,7 +382,9 @@ export class WormGame {
       pendingIndex = state.pending.findIndex(type => !isWormBoss(type));
       if (pendingIndex < 0) return false;
     }
-    const [type] = state.pending.splice(pendingIndex, 1), y = wormTerrainHeightAt(x) - (type === 'bomber' ? 180 : 0);
+    const [type] = state.pending.splice(pendingIndex, 1);
+    const y = isEnemyWorm(type) ? clamp(state.player.y, WORM_WORLD.surfaceY + 40, WORM_WORLD.height - 80)
+      : wormTerrainHeightAt(x) - (type === 'bomber' ? 180 : 0);
     const enemy = this.createEnemy(type, x, y);
     state.enemies.push(enemy); return true;
   }
@@ -433,7 +452,7 @@ export class WormGame {
       const point = toWorld(actor, entry), angle = this.randomUnit() * TAU;
       this.state.debris.push({ ...point, vx: finite(actor.vx) + Math.cos(angle) * force * (.3 + this.randomUnit()),
         vy: finite(actor.vy) - 45 - this.randomUnit() * 75, z: 0, vz: 0,
-        color: entry.color, size: CELL, angle: 0, spin: (this.randomUnit() - .5) * 6, life: 4 + this.randomUnit() * 2 });
+        color: entry.color, size: finite(entry.size, CELL), angle: 0, spin: (this.randomUnit() - .5) * 6, life: 4 + this.randomUnit() * 2 });
     }
     if (this.state.debris.length > WORM_LIMITS.debris) this.state.debris.splice(0, this.state.debris.length - WORM_LIMITS.debris);
   }
@@ -445,7 +464,7 @@ export class WormGame {
     const ly = Number.isFinite(actor.facing) ? dy : -dx * s + dy * c, removed = [];
     let hits = 0;
     for (const entry of actor.cells) {
-      if (!entry.active || hypot(entry.x - lx, entry.y - ly) > radius + CELL * .45) continue;
+      if (!entry.active || hypot(entry.x - lx, entry.y - ly) > radius + finite(entry.size, CELL) * .45) continue;
       entry.hp = Math.max(0, entry.hp - damage); hits++;
       if (entry.hp === 0) { entry.active = false; removed.push(entry); }
     }
@@ -462,6 +481,12 @@ export class WormGame {
     return hits;
   }
   detachDisconnected(actor) {
+    if (actor.enemyWorm) {
+      const detached = updateEnemyWormDamage(actor);
+      if (detached.length) this.shed(actor, detached, 28);
+      if (actor.hp === 0) this.destroyActor(actor);
+      return;
+    }
     const active = actor.cells.filter(entry => entry.active), lookup = new Map(active.map(entry => [`${entry.ix},${entry.iy}`, entry]));
     if (!active.length) return;
     const scenery = actor.type === 'tree' || actor.type === 'rock';
@@ -489,7 +514,7 @@ export class WormGame {
     const pieces = actor.cells.filter(entry => entry.active);
     for (const entry of pieces) { entry.active = false; entry.hp = 0; }
     this.shed(actor, pieces, actor.type === 'tank' || actor.type === 'bomber' ? 80 : 45); actor.hp = 0;
-    const stats = STATS[actor.type] ?? WORM_BOSS_CATALOG.find(entry => entry.id === actor.type);
+    const stats = STATS[actor.type] ?? WORM_BOSS_CATALOG.find(entry => entry.id === actor.type) ?? WORM_ENEMY_CATALOG.find(entry => entry.id === actor.type);
     if (stats) {
       this.state.kills++; this.growPlayer(); this.state.score = Math.min(Number.MAX_SAFE_INTEGER, this.state.score + stats.score);
       this.emit('kill', { x: actor.x, y: actor.y, type: actor.type });
@@ -513,7 +538,7 @@ export class WormGame {
     const player = this.state.player;
     player.scale = Math.min(2, 1.5 + this.state.kills * .0125);
     player.growth = (player.scale - 1.5) / .5;
-    const length = Math.min(24, 12 + Math.min(6, Math.floor(this.state.kills / 6)) + (player.extraSegments || 0));
+    const length = Math.min(WORM_MAX_SEGMENTS, finite(player.startingSegments, 12) + Math.floor(this.state.kills / 6) + (player.extraSegments || 0));
     while (player.segments.length < length) {
       const tail = player.segments.at(-1);
       player.segments.push(createWormSegment(tail.x, tail.y, tail.angle, { skin: player.skin, index: player.segments.length }));
@@ -551,16 +576,19 @@ export class WormGame {
     if (horizontal > .08) player.facing = 1;
     else if (horizontal < -.08) player.facing = -1;
     Object.assign(player.segments[0], { x: player.x, y: player.y, angle: player.angle });
-    let at = 0;
+    const head = { x: player.x, y: player.y, distance: player.pathDistance };
+    let at = -1;
     for (let index = 1; index < player.segments.length; index++) {
       const target = player.pathDistance - index * 16 * player.scale;
       while (at < path.length - 2 && path[at + 1].distance > target) at++;
-      const a = path[at], b = path[at + 1] ?? a;
-      const fraction = clamp((a.distance - target) / Math.max(.0001, a.distance - b.distance), 0, 1);
+      const a = path[at] ?? head, b = path[at + 1] ?? a;
+      // Short legacy/initial histories continue along their oldest heading rather than stacking the tail.
+      const fraction = Math.max(0, (a.distance - target) / Math.max(.0001, a.distance - b.distance));
       Object.assign(player.segments[index], { x: a.x + (b.x - a.x) * fraction,
         y: a.y + (b.y - a.y) * fraction, angle: Math.atan2(a.y - b.y, a.x - b.x) });
     }
-    while (path.length > 2 && (path.length > 1500 || player.pathDistance - path.at(-2).distance > 1200)) path.pop();
+    // Keep enough history for future growth too; fixed-distance anchors bound high-frame-rate memory use.
+    while (path.length > 2 && (path.length > 1500 || player.pathDistance - path.at(-2).distance > PLAYER_PATH_HISTORY)) path.pop();
   }
   updatePlayer(dt, input) {
     const player = this.state.player;
@@ -605,7 +633,9 @@ export class WormGame {
     player.speed = dt > 0 ? travelled / dt : 0;
     if (travelled > .00001) {
       player.pathDistance += travelled;
-      player.path.unshift({ x: player.x, y: player.y, distance: player.pathDistance });
+      if (player.pathDistance - player.path[0].distance >= PLAYER_PATH_STEP) {
+        player.path.unshift({ x: player.x, y: player.y, distance: player.pathDistance });
+      }
     }
     this.followPlayerPath();
     const steps = Math.max(1, Math.ceil(travelled / CELL));
@@ -647,7 +677,14 @@ export class WormGame {
       if (enemy.dead) continue;
       if (enemy.boss) {
         const previousX = enemy.x;
-        updateWormBoss(this, enemy, dt); this.constrainGroundMotion(enemy, previousX); this.settleGroundActor(enemy, dt);
+        updateWormBoss(this, enemy, dt);
+        if (!enemy.enemyWorm) { this.constrainGroundMotion(enemy, previousX); this.settleGroundActor(enemy, dt); }
+        continue;
+      }
+      if (enemy.enemyWorm) {
+        const definition = WORM_ENEMY_CATALOG.find(entry => entry.id === enemy.type);
+        enemy.speed = definition.speed * plan.speedScale; enemy.damage = definition.damage * plan.damageScale;
+        updateEnemyWorm(this, enemy, dt);
         continue;
       }
       const stats = STATS[enemy.type], dx = player.x - enemy.x, distance = Math.abs(dx);

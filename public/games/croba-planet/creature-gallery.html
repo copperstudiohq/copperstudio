@@ -1,15 +1,59 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Creature Models · Croba Planet</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creature Gallery · Croba Planet</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#071e2b;color:#e6f0ef;font:16px/1.5 system-ui,sans-serif}main{max-width:1440px;margin:auto;padding:28px}header{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:24px}h1{font-size:clamp(24px,3vw,38px);line-height:1.15;margin:0 0 8px;letter-spacing:.03em}p{margin:0;color:#adcad0}.play{flex-shrink:0;color:#102634;background:#efb07c;text-decoration:none;padding:12px 20px;border-radius:9px;font-weight:650}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}figure{margin:0;background:#123442;border:1px solid #55798266;border-radius:14px;overflow:hidden}figure>a{display:block;background:radial-gradient(ellipse at 50% 70%,#31505a,#133340 72%)}img{width:100%;height:auto;display:block;aspect-ratio:7/4;object-fit:contain}figcaption{padding:16px;border-top:1px solid #66828b44}h2{font-size:19px;margin:0 0 4px;color:#f0e9d9}.size{font-size:14px;color:#efb07c}.note{padding-top:22px;font-size:14px}a:focus-visible{outline:3px solid #fac98f;outline-offset:4px}@media(max-width:600px){main{padding:18px}header{align-items:flex-start;flex-direction:column;gap:16px}.grid{grid-template-columns:1fr}}
-</style></head><body><main>
-<header><div><h1>CROBA PLANET · CREATURE MODELS</h1><p>Meet the Crobon Whale, a 40-metre Blue Ocean predator.</p></div><a class="play" href="./">Play Croba</a></header>
-<section class="grid" aria-label="Current creature models">
-<figure><a href="./ocean-hunter-preview.html" aria-label="View the Crobon Whale model"><img src="./bestiary-models/ocean-hunter.png" width="560" height="320" alt="Deep-blue Crobon Whale with a rounded forehead, long toothed jaws, six fins, rear jet siphons and a sweeping tail"></a><figcaption><h2>Crobon Whale</h2><p class="size">40 m long · Six fins · Rear jet propulsion</p></figcaption></figure>
-<figure><a href="./bestiary-models/tundra-hogwong.png?v=221" aria-label="Enlarge Hogwong"><img src="./bestiary-models/tundra-hogwong.png?v=221" width="560" height="320" alt="Six-legged white-furred Hogwong with four amber eyes, a gray beak, dark back spines and a long whip tail"></a><figcaption><h2>Hogwong</h2><p class="size">4 m long, including tail</p></figcaption></figure>
-<figure><a href="./bestiary-models/coral-crab.png?v=221" aria-label="Enlarge Red Root Crab"><img src="./bestiary-models/coral-crab.png?v=221" width="560" height="320" alt="Red Root Crab close-up showing four black eyes on two pairs of red stalks, beside its complete golden-shell body"></a><figcaption><h2>Red Root Crab</h2><p class="size">Two pairs of eye stalks · 1.82 m with shell</p></figcaption></figure>
+  *{box-sizing:border-box}
+  body{margin:0;background:#091b23;color:#edf5f2;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:1440px;margin:auto;padding:clamp(20px,4vw,60px)}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:24px;border-bottom:1px solid #33515b}
+  h1{font-size:clamp(32px,5.5vw,62px);line-height:1.04;letter-spacing:-.055em;font-weight:650;margin:0}
+  p{margin:9px 0 0;color:#a8c0c6}
+  a{color:inherit;text-decoration:none}
+  a:focus-visible{outline:2px solid #e8ba80;outline-offset:3px}
+  .play{flex:none;padding:9px 15px;border:1px solid #688b93;border-radius:6px;color:#dcece9}
+  .play:hover{background:#1c3942}
+  .grid{margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,242px),1fr));gap:16px}
+  .card{min-width:0;display:grid;grid-template-rows:auto 1fr;border:1px solid #294752;border-radius:9px;overflow:hidden;background:#102832}
+  .card:hover{border-color:#81a5aa}
+  .card img{width:100%;height:auto;aspect-ratio:7/4;object-fit:contain;display:block;background:radial-gradient(ellipse at 50% 56%,#2b505b,#102832 76%)}
+  .details{padding:10px 13px 15px}
+  .name{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0;font-size:17px;font-weight:650}
+  .size{margin:3px 0 0;font-size:13px;color:#aac0c7}
+  @media(max-width:540px){header{align-items:flex-start;flex-direction:column;gap:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.details{padding:8px 10px 12px}.name{font-size:14px}.size{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Croba’s creatures</h1><p>Choose a creature to see its game model in motion.</p></div>
+  <a class="play" href="./">Play Croba</a>
+</header>
+<section class="grid" aria-label="Creature models" id="gallery"></section>
+<noscript><p>Enable JavaScript to browse the creature models and motion previews.</p></noscript>
+</main>
+<script type="module">
+import {BESTIARY_SPECIES} from './bestiary.js';
 
-
-
-</section><p class="note">Tree Stalkers, Woodlons and Crobon Birds use their original designs. Select a portrait for a larger view.</p>
-</main></body></html>
+const gallery=document.querySelector('#gallery');
+for(const [index,species]of BESTIARY_SPECIES.entries()){
+  const card=document.createElement('a');
+  card.className='card';
+  card.href=species.id==='ocean-hunter'?'./ocean-hunter-preview.html?play=1'
+    :`./wildlife-motion-preview.html?view=${encodeURIComponent(species.id)}&play=1`;
+  card.setAttribute('aria-label',`View ${species.name} in motion`);
+  const image=document.createElement('img');
+  image.src=`./bestiary-models/${species.id}.png`;
+  image.alt=species.name;image.width=560;image.height=320;image.decoding='async';
+  if(index>=8)image.loading='lazy';
+  const details=document.createElement('div');details.className='details';
+  const name=document.createElement('h2');name.className='name';name.textContent=species.name;
+  const arrow=document.createElement('span');arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');name.append(arrow);
+  const size=document.createElement('p');size.className='size';size.textContent=species.size;
+  details.append(name,size);card.append(image,details);gallery.append(card);
+}
+</script>
+</body>
+</html>

@@ -52,11 +52,13 @@ function sample(profile, u, v) {
   const tissueU = u + (broad - .5) * .055, tissueV = v + (middle - .5) * .035;
   if (profile === "tube-coral") {
     const pores = cells(tissueU, tissueV, 26, 6151);
+    const pits = cells(tissueU + .12, tissueV, 12, 5134);
+    const recess = Math.max(pores.pit, pits.pit * .81);
     const fibers = noise(tissueU, tissueV, 21, 4417, 4);
     const growth = noise(tissueU, tissueV, 5, 7867, 19);
-    return { pigment: clamp(.76 + broad * .14 + fine * .045 + fibers * .035 - pores.pit * .29 - pores.seam * .025),
-      height: .45 + fibers * .038 + growth * .013 + fine * .008 - pores.pit * .072,
-      roughness: clamp(.56 + middle * .20 + pores.pit * .14 + growth * .07 - fibers * .06) };
+    return { pigment: clamp(.76 + broad * .14 + fine * .045 + fibers * .035 - recess * .33 - pores.seam * .025),
+      height: .45 + fibers * .038 + growth * .013 + fine * .008 - recess * .083,
+      roughness: clamp(.56 + middle * .20 + recess * .16 + growth * .07 - fibers * .06) };
   }
   if (profile === "fish-skin") {
     // Fine overlapping skin cells beneath a thin, streaked mucus film. Relief

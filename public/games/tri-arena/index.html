@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#071516">
-  <meta name="description" content="Rain Arena of Copper: fight in six modes, including 2D Worm Mode. Steer a voxel drill worm through endless robot waves, tanks and bombers, or enter the first-person arenas under endless rain.">
+  <meta name="description" content="Rain Arena of Copper: eight modes, including Zombie Survival, City Destruction and 2D Worm Mode. Demolish a fully breakable voxel city, survive as a giant worm, or fight in the first-person arenas under endless rain.">
   <title>Rain Arena of Copper</title>
   <meta name="application-name" content="Rain Arena of Copper">
   <meta name="apple-mobile-web-app-title" content="Rain Arena of Copper">
@@ -41,6 +41,8 @@
           <div id="mode-step">
             <h2 id="mode-choice-heading">Choose your mode.</h2>
             <div class="mode-choices" role="group" aria-labelledby="mode-choice-heading">
+              <a id="mode-city" class="choice-card worm-mode-choice city-mode-choice" href="./city-mode.html"><span class="choice-symbol" aria-hidden="true">▥</span><span><strong>City Destruction</strong><p>A whole voxel city to take apart. Smash through walls, blast the roads and bring buildings down with a hammer, laser sword, rockets and demolition charges.</p><small>FIRST-PERSON SANDBOX · FULLY BREAKABLE CITY · NO WAVES</small></span></a>
+              <a id="mode-city-zombies" class="choice-card worm-mode-choice city-mode-choice" href="./city-mode.html?mode=zombies"><span class="choice-symbol" aria-hidden="true">☣</span><span><strong>Zombie Survival</strong><p>Spawn a horde in the breakable city. Zombies tear through obstacles to reach you. Fight on foot or escape in a car.</p><small>NO FLIGHT · DESTRUCTIBLE CITY · SPAWN YOUR HORDE</small></span></a>
               <a id="mode-worm" class="choice-card worm-mode-choice" href="./worm-mode.html"><span class="choice-symbol" aria-hidden="true">▰</span><span><strong>2D Worm Mode</strong><p>Burrow as a giant voxel drill worm through breakable ground. Eat robots and scenery to heal and grow. Survive tanks, bombers and all eight copper bosses.</p><small>SIDE-VIEW SURVIVAL · WASD / DRAG TO STEER · SPACE TO BOOST</small></span></a>
               <button id="mode-story" class="choice-card" data-mode-choice="story" aria-pressed="false"><span class="choice-symbol" aria-hidden="true">↗</span><span><strong>Story Mode</strong><p>Captured in the Colosseum. Fight for freedom, seize an escaping drone, and survive the deep Drill Mine.</p><small>TWO CHAPTERS · 12 FIGHTS · CINEMATIC ESCAPE</small></span></button>
               <button id="mode-endless" class="choice-card" data-mode-choice="endless" aria-pressed="true"><span class="choice-symbol" aria-hidden="true">∞</span><span><strong>Endless Waves</strong><p>Clear each wave and install an upgrade. Fight the opponents of your chosen arena.</p><small>9 PERMANENT MODULES + FIELD REPAIR</small></span></button>

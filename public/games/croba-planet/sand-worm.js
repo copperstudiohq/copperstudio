@@ -1,6 +1,7 @@
 import {getSaltCave} from './salt-cave.js';
 import {SULFURIC_LAND,getSulfuricGround,isSulfuricLand} from './sulfuric-biome.js';
 import {EYE_HEIGHT} from './terrain.js';
+import {isSulfurArchCanyon,getSulfurArchSupport} from './sulfur-arch-canyon.js';
 import {WORM_NURSERY} from './wildlife-lifecycle-data.js';
 import {claimWormSlug,getWormSlugPrey,releaseWormSlug,eatWormSlug,WORM_SLUG_FEEDING_COOLDOWN_SECONDS} from './sand-worm-prey.js';
 
@@ -243,7 +244,10 @@ export function resolveSandWormBodies(world){
     const dx=p.x-s.x,dy=p.y-s.y,d=Math.hypot(dx,dy);
     if(d<reach){p.x=s.x+(d?dx/d:1)*(reach+.01);p.y=s.y+(d?dy/d:0)*(reach+.01);}
   }
-  if(!p.swimming&&!p.jumping&&!p.falling)p.z=getSulfuricGround(p.x,p.y)??p.z;
+  if(!p.swimming&&!p.jumping&&!p.falling){
+    const ground=getSulfuricGround(p.x,p.y),support=isSulfurArchCanyon(p.x,p.y)?getSulfurArchSupport(p.x,p.y,p.z,8):null;
+    if(ground!==null)p.z=Math.max(ground,support?.z??-Infinity);
+  }
 }
 
 /** Read the expedition clock so pause, reload and different frame rates agree. */

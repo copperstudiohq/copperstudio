@@ -88,6 +88,16 @@ export function forestGroundGeometry(forest) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const normal = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3();
   const soilColors = new Map(), tint = new THREE.Color(), white = new THREE.Color(0xffffff);
+  const leafySoil=new THREE.Color(0x9baf87),purpleSoil=new THREE.Color(0xc7a8c6),wornTrail=new THREE.Color(0xb29b8b);
+  function soilAt(index){
+    if(!soilColors.has(index)){
+      const x=mesh.positions[index*3],y=mesh.positions[index*3+1];
+      const undergrowth=THREE.MathUtils.smoothstep(Math.sin(x*.036+y*.068),.05,.74);
+      const trail=1-THREE.MathUtils.smoothstep(trailDistance(forest,x,y),23,60);
+      soilColors.set(index,purpleSoil.clone().lerp(leafySoil,undergrowth).lerp(wornTrail,trail));
+    }
+    return soilColors.get(index);
+  }
   const read = (target, index) => target.set(mesh.positions[index * 3] / SCALE,
     mesh.positions[index * 3 + 2] / SCALE, mesh.positions[index * 3 + 1] / SCALE);
   for (let face = 0; face < mesh.indices.length; face += 3) {
@@ -100,30 +110,14 @@ export function forestGroundGeometry(forest) {
       const swap = b.clone(); b.copy(c); c.copy(swap); normal.negate();
       [vertices[1], vertices[2]] = [vertices[2], vertices[1]];
     }
-    const x = (a.x + b.x + c.x) / 3, y = (a.z + b.z + c.z) / 3;
-    const path = trailDistance(forest, x * SCALE, y * SCALE) < 36;
     const steep = !top || normal.y < 0.68;
     const shore = top && face >= mesh.shoreIndexStart && face < mesh.shoreIndexStart + mesh.shoreIndexCount;
     const group = shore ? 2 : steep ? 1 : 0;
-    const color = shore ? 0xffffff : steep ? 0xf0c49c : path ? 0xb29b8b
-      : Math.sin(x * 0.9 + y * 1.7) > 0.4 ? 0x9baf87 : 0xc7a8c6;
     const uv = (p) => steep ? (Math.abs(normal.x) > Math.abs(normal.z) ? [p.z, p.y] : [p.x, p.y]) : [p.x, p.z];
-    surfaces[group].triangle(a, b, c, color, [uv(a), uv(b), uv(c)]);
+    surfaces[group].triangle(a, b, c, 0xffffff, [uv(a), uv(b), uv(c)]);
     blends[group].push(...vertices.map((index) => Math.max(0, Math.min(1, mesh.shoreBlend?.[index] ?? 0))));
-    if (top && group === 0) for (const index of vertices) {
-      if (!soilColors.has(index)) soilColors.set(index, { color: new THREE.Color(0, 0, 0), count: 0 });
-      const soil = soilColors.get(index); soil.color.add(tint.setHex(color)); soil.count++;
-    }
-    if (shore) for (const [corner, index] of vertices.entries()) {
-      const soil = soilColors.get(index), blend = blends[group].at(-3 + corner);
-      if (soil) tint.copy(soil.color).multiplyScalar(1 / soil.count);
-      else if (blend === 1) tint.copy(white);
-      else {
-        const x = mesh.positions[index * 3] / SCALE, y = mesh.positions[index * 3 + 1] / SCALE;
-        tint.setHex(trailDistance(forest, x * SCALE, y * SCALE) < 36 ? 0xb29b8b
-          : Math.sin(x * .9 + y * 1.7) > .4 ? 0x9baf87 : 0xc7a8c6);
-      }
-      tint.lerp(white, blend);
+    for (const [corner, index] of vertices.entries()) {
+      tint.copy(soilAt(index)).lerp(white,blends[group].at(-3 + corner));
       const offset = surfaces[group].colors.length - 9 + corner * 3;
       surfaces[group].colors.splice(offset, 3, tint.r, tint.g, tint.b);
     }
@@ -165,25 +159,30 @@ export function createShoreMaterial(shared = {}, clock = { value: 0 }) {
         vec2 shorePoint=vShoreWorld.xz;
         float shoreGrain=sin(shorePoint.x*.73+sin(shorePoint.y*.49))*.5+.5;
         vec2 shoreUV=shorePoint*.8+vec2(shoreGrain*.13);
-        vec3 shoreAxis=abs(vShoreNormal);
-        vec2 shoreRockUV=shoreAxis.x>shoreAxis.y&&shoreAxis.x>shoreAxis.z?vShoreWorld.zy:
-          shoreAxis.y>=shoreAxis.x&&shoreAxis.y>=shoreAxis.z?shorePoint:vShoreWorld.xy;
+        vec3 shoreAxis=abs(normalize(vShoreNormal));
+        vec3 stoneWeights=pow(shoreAxis,vec3(3.));
+        stoneWeights/=max(dot(stoneWeights,vec3(1.)),.0001);
         vec3 shoreSand=mix(vec3(.68,.57,.40),texture2D(shoreSandMap,shoreUV).rgb,shoreMapFlags.x);
-        vec3 shoreStone=mix(vec3(.50,.28,.14),texture2D(shoreRockMap,shoreRockUV*.76).rgb,shoreMapFlags.y);
+        vec3 shoreRock=texture2D(shoreRockMap,vShoreWorld.zy*.76).rgb*stoneWeights.x
+          +texture2D(shoreRockMap,shorePoint*.76).rgb*stoneWeights.y
+          +texture2D(shoreRockMap,vShoreWorld.xy*.76).rgb*stoneWeights.z;
+        vec3 shoreStone=mix(vec3(.50,.28,.14),shoreRock,shoreMapFlags.y);
         vec3 shoreSoil=mix(vec3(1.),texture2D(shoreSoilMap,shorePoint).rgb,shoreMapFlags.z)*shoreSoilTint;
         float shoreMix=smoothstep(0.,1.,vShoreBlend);
+        shoreMix=clamp(shoreMix+(shoreGrain-.5)*shoreMix*(1.-shoreMix)*.65,0.,1.);
         float shoreWater=${(WATER_LEVEL / SCALE).toFixed(4)}+sin(shorePoint.x*.075+shorePoint.y*.031+shoreTime*.7)*.047
           +cos(shorePoint.y*.113-shorePoint.x*.029-shoreTime*.5)*.037;
-        float shoreWetness=1.-smoothstep(shoreWater+.04,shoreWater+.34,vShoreWorld.y);
+        float shoreWetness=1.-smoothstep(shoreWater-.06,shoreWater+.55,vShoreWorld.y);
         float shoreDepth=max(0.,shoreWater-vShoreWorld.y);
-        float shoreStoneMix=clamp(smoothstep(1.2,7.,shoreDepth)*.92+(1.-shoreAxis.y)*.52,0.,1.);
-        vec3 shoreColor=mix(mix(shoreSoil,shoreSand,shoreMix),shoreStone,shoreStoneMix*shoreMix);
+        float rockFace=smoothstep(.22,.80,1.-shoreAxis.y+(shoreGrain-.5)*.11);
+        float shoreStoneMix=max(rockFace,smoothstep(1.2,7.,shoreDepth)*shoreMix*.92);
+        vec3 shoreColor=mix(mix(shoreSoil,shoreSand,shoreMix),shoreStone,shoreStoneMix);
         shoreColor*=mix(vec3(1.),vec3(.64,.71,.76),shoreWetness*shoreMix);
         diffuseColor.rgb*=shoreColor*(1.+(shoreGrain-.5)*.10*shoreMix);`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.42,shoreWetness*shoreMix*(1.-shoreStoneMix*.35));`);
   };
-  result.customProgramCacheKey = () => "croba-graded-coastal-surface-v1";
+  result.customProgramCacheKey = () => "croba-graded-coastal-surface-v2";
   return result;
 }
 
@@ -459,7 +458,6 @@ export class ForestRenderer {
     if (!this.forest?.mesh) return;
     this.materials = {
       bark: material(shared.bark, 0x73606b),
-      ground: material(shared.forestFloor, 0x8f7e8d),
       shore: createShoreMaterial(shared, this.shoreTime),
       needles: material(shared.purpleNeedles, 0xcbb4d3),
       grass: material(null, 0xffffff),
@@ -486,7 +484,7 @@ export class ForestRenderer {
       rock: applyRockWearNormals(createForestRockGeometry()),
     };
     this.geometries.moss = mossGeometry(this.geometries.rock);
-    const ground = new THREE.Mesh(this.geometries.ground, [this.materials.ground, this.materials.rock, this.materials.shore]);
+    const ground = new THREE.Mesh(this.geometries.ground, this.materials.shore);
     ground.name = "exact-baked-forest-ground"; ground.receiveShadow = true; this.group.add(ground);
     this.addTrees(); this.addUnderstory(); this.addDebris(); this.addShoreFoam();
     this.update(world, 0, true);

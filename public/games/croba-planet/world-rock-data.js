@@ -1,4 +1,6 @@
 /** Fixed underwater rock placements baked by scripts/prepare-world-rocks.mjs. All dimensions use simulation units (25 = 1 m). z is the buried base. No land rocks or runtime scatter. */
+import {anchorArcticChannelRock} from './arctic-channel-rocks.js';
+import {REFERENCE_REEF_ROCKS} from './reference-reef-rocks.js';
 export const PREPARED_WORLD_ROCKS=Object.freeze([
  {"id":"world-rock-45","source":"marine","biome":"starter-shallows","size":"boulder","x":-5679.396084,"y":428.79747,"rx":118.140421,"ry":108.706801,"height":93.174308,"heading":5.003586,"style":0,"habitat":"marine","z":-295.58963,"supportZ":-276.571609},
  {"id":"world-rock-46","source":"marine","biome":"starter-shallows","size":"boulder","x":-5227.688442,"y":912.00403,"rx":109.783509,"ry":106.542007,"height":79.268086,"heading":2.09528,"style":1,"habitat":"marine","z":-297.261864,"supportZ":-280.457416},
@@ -129,5 +131,6 @@ export const PREPARED_WORLD_ROCKS=Object.freeze([
  {"id":"world-rock-720","source":"marine","biome":"shell-field","size":"rock","x":4219.068347,"y":-10649.752408,"rx":18.410994,"ry":10.705072,"height":17.957673,"heading":3.822421,"style":2,"habitat":"marine","z":-475.148687,"supportZ":-469.636005},
  {"id":"world-rock-730","source":"marine","biome":"shell-field","size":"stone","x":4463.07012,"y":-10517.457504,"rx":10.563739,"ry":6.792783,"height":7.968534,"heading":1.516778,"style":2,"habitat":"marine","z":-473.667101,"supportZ":-471.227753},
  {"id":"world-rock-740","source":"marine","biome":"shell-field","size":"stone","x":4874.765843,"y":-10608.657275,"rx":8.932045,"ry":6.035949,"height":4.327398,"heading":2.096512,"style":2,"habitat":"marine","z":-480.118634,"supportZ":-478.664291},
- {"id":"world-rock-750","source":"marine","biome":"shell-field","size":"rock","x":4962.805877,"y":-10789.617787,"rx":22.598406,"ry":13.53142,"height":21.750108,"heading":5.682944,"style":2,"habitat":"marine","z":-474.980789,"supportZ":-468.855182}
-].map(Object.freeze));
+ {"id":"world-rock-750","source":"marine","biome":"shell-field","size":"rock","x":4962.805877,"y":-10789.617787,"rx":22.598406,"ry":13.53142,"height":21.750108,"heading":5.682944,"style":2,"habitat":"marine","z":-474.980789,"supportZ":-468.855182},
+  ...REFERENCE_REEF_ROCKS,
+].map(rock=>rock.finish?rock:anchorArcticChannelRock(rock)));

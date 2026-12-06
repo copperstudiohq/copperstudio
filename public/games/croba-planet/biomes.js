@@ -20,6 +20,16 @@ export function getBiome(x) {
   return x >= BLUE_OCEAN_START_X ? "blue-ocean" : "arctic";
 }
 
+/** Cliff air covers the water and outlying floes as one continuous region. */
+export function cliffAirBlendAt(x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y))return 0;
+  const rim=200,distance=Math.hypot(
+    Math.max(CLIFF_REGION.minX-rim-x,0,x-CLIFF_REGION.maxX-rim),
+    Math.max(CLIFF_REGION.minY-rim-y,0,y-CLIFF_REGION.maxY-rim));
+  const t=Math.min(1,distance/560);
+  return 1-t*t*(3-2*t);
+}
+
 /** The forest is a separate surface biome with its own exact prepared boundary.
  * Submerged coastal water keeps the blue ocean's dive rules.
  * @param {object} world @param {number} x @param {number} y

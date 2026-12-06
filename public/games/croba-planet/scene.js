@@ -1,12 +1,12 @@
 import {WorldBarnacleRenderer} from './world-barnacle-renderer.js';
 import {JellyfishSpiresRenderer} from './jellyfish-spires-renderer.js';
+import {SpiresStoneDetail,applySpiresStoneDetail} from './spires-stone-detail.js';
 import {SpiresSubmarineRenderer} from './submarine-renderer.js';
-import {SpiresMarineGrowthRenderer} from './spires-marine-growth.js';
 import {JELLYFISH_SPIRES} from './jellyfish-spires-data.js';
 import {getJellyfishSpiresDiveLightGain} from './jellyfish-spires-lighting.js';
 import {GravelPebblesRenderer} from './gravel-pebbles.js';
 import {createGravelMaps,addGravelMask,applyGravelSurface,seabedGravelBlend} from './seabed-gravel.js';
-import {MarineTextureDetail,applyBasaltDetail} from './marine-texture-detail.js';
+import {MarineTextureDetail} from './marine-texture-detail.js';
 import {MossTextureDetail,applyMossTexture} from './moss-texture.js';
 import {applyRockWearNormals} from './weathered-rock-geometry.js';
 import {finishOrangeBorderGeometry} from './border-rock-finish.js';
@@ -17,7 +17,11 @@ import {addCanyonSurfaceMask,applyCanyonRockSurface,canyonSurfaceAt} from './can
 import {setFirstPersonSubmerged} from './first-person-lighting.js';
 import {scheduleWaterShaderWarmup} from './water-shader-warmup.js';
 import {sampleDayNight} from './day-night-cycle.js';
+import {loadArcticWeather,normalizeArcticWeather,sampleArcticWeather} from './arctic-weather.js';
 import {sampleWeather} from './weather-cycle.js';
+import {ArcticReferenceMaterials,addArcticReferenceMask,applyArcticReferenceMaterial,arcticSandWeight} from './arctic-reference-materials.js';
+import {ReferenceGroundDetailRenderer} from './reference-ground-detail.js';
+import {createArcticIcicleGeometry,setArcticIciclePose} from './arctic-icicle-geometry.js';
 import {applyDayNightLighting} from './day-night-lighting.js';
 import {getWildlifeRenderPopulation} from './wildlife-lifecycle.js';
 import {WildlifeBroodRenderer} from './wildlife-brood-renderer.js';
@@ -27,6 +31,11 @@ import {getSaltCave,SALT_CAVE_STATIONS,SALT_CAVE_SHAFT,SALT_CAVE_HALLS} from './
 import {carveSaltCliffEntrance} from './salt-cave-geometry.js';
 import {CopperCargoRenderer} from './copper-cargo-renderer.js';
 import {SulfuricBiomeRenderer} from './sulfuric-biome-renderer.js';
+import {SulfurMaterialDetail,decorateSulfurMaterial} from './sulfur-material-detail.js';
+import {SulfurArchCanyonRenderer} from './sulfur-arch-canyon-renderer.js';
+import {SulfurConceptDecorRenderer} from './sulfur-concept-decor.js';
+import {isSulfurArchCanyon} from './sulfur-arch-canyon.js';
+import {SulfurArchWaterRenderer,sulfurArchWaterLevel} from './sulfur-arch-water.js';
 import {SulfurLizardRenderer} from './sulfur-lizard-renderer.js';
 import {FlowerSlugRenderer} from './flower-slug-renderer.js';
 import {SnowFootprintRenderer} from './snow-footprint-renderer.js';
@@ -58,9 +67,10 @@ import {PREPARED_WORLD_ROCKS} from './world-rock-data.js';
 import {WorldRockRenderer} from './world-rock-renderer.js';
 import {createWorldRockSandGeometry} from './world-rock-sand.js';
 import {ROCK_TOP_PLANTS} from './rock-top-plant-data.js';
+import {createKelpRockAnchors} from './kelp-rock-anchors.js';
 import {PREPARED_DRIFT_ICE} from './drift-ice-data.js';
 import {DriftIceRenderer} from './drift-ice-renderer.js';
-import {WATER_OPTICS,getWaterFogDensity} from './water-optics.js';
+import {WATER_OPTICS,getWaterFogDensity,isArcticWater} from './water-optics.js';
 import {loadRenderDistance,normalizeRenderDistance} from './render-distance-settings.js';
 import {StaticRenderDistance} from './static-render-distance.js';
 import {InstanceRenderDistance} from './instance-render-distance.js';
@@ -101,7 +111,7 @@ import { UnderwaterRenderer, createOceanMaterial, applyTerrainSurface, applyWate
 import { SquidRenderer } from "./squid-renderer.js";
 import { Blizzard, renderQuality, getRenderPixelRatio } from "./weather.js";
 import { fogVisibilityDepth, boxViewDepth } from "./render-visibility.js";
-import { BLUE_OCEAN_START_X, WORLD_BOUNDS, getBiome, getWorldBiome } from "./biomes.js";
+import { BLUE_OCEAN_START_X, WORLD_BOUNDS, cliffAirBlendAt, getBiome, getWorldBiome } from "./biomes.js";
 import { createSeabedMeshData, getSeabedHeight, SEABED_GRID } from "./seabed.js";
 import { createSeabedBatch, markBuriedSeabedChunks, updateSeabedBatchVisibility } from "./seabed-chunks.js";
 import {
@@ -128,11 +138,16 @@ const SURFACE_SKY_LIGHT = 0xc6e4ff;
 const SURFACE_GROUND_LIGHT = 0x2d4868;
 const SURFACE_SUN_LIGHT = 0xffefd9;
 // Directional daylight and cool sky fill give existing geometry depth in the
-// main render pass. Keep shadows/refraction disabled by the quality budget.
+// The reference biomes use the existing bounded sunlight shadow map; other
+// biomes retain their previous lighting budget. Refraction remains shader based.
 const SURFACE_AMBIENT = 1.08;
 const SURFACE_SUN = 3.2;
 const SURFACE_ENVIRONMENT = .58;
 const STORM_AIR_TINT = new THREE.Color(0x778a9e);
+const CLIFF_AIR_TINT = new THREE.Color(0x829eaf);
+const CLEAR_ARCTIC_ZENITH = new THREE.Color(0x3999e9);
+const CLEAR_ARCTIC_SKY=new THREE.Color(0x99d1f4),CLEAR_ARCTIC_FILL=new THREE.Color(0xe0f3ff);
+const CLEAR_ARCTIC_GROUND=new THREE.Color(0x5b7d93),CLEAR_ARCTIC_SUN=new THREE.Color(0xfff8eb);
 
 /** Fade the coastal palette over the first 2.8m of actual forest ground. */
 function forestLightBlend(forest, x, y) {
@@ -176,12 +191,11 @@ export function createExpeditionCamera() {
   return new THREE.PerspectiveCamera(76, 1, 0.045, Math.max(600, BLUE_OCEAN_DEPTH_METERS + 400));
 }
 
-/** Terrain triangles are sorted into two material batches: sand and steep rock. */
+/** One floor surface with smoothly weighted sediment and rock. */
 export function seabedGeometry() {
   const { positions, indices } = createSeabedMeshData();
-  const faces = [[], []];
-  const tint = [[], []];
-  const normals = [[], []], occlusion = [[], []],shellMasks=[[],[]],armorMasks=[[],[]];
+  const faces = new Float32Array(indices.length*3),tints=new Float32Array(faces.length),normals=new Float32Array(faces.length);
+  const occlusion=new Float32Array(indices.length),shellMasks=new Uint8Array(indices.length),armorMasks=new Uint8Array(indices.length);
   const indexed = new THREE.BufferGeometry();
   indexed.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   indexed.setIndex(new THREE.BufferAttribute(indices, 1)); indexed.computeVertexNormals();
@@ -196,40 +210,37 @@ export function seabedGeometry() {
   }
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const ab = new THREE.Vector3(), ac = new THREE.Vector3(), normal = new THREE.Vector3();
-  const color = new THREE.Color(),wallNormal=new THREE.Vector3(),smoothWall=new THREE.Vector3();
+  const sandTint=new THREE.Color(0xf2e6cf),rockTint=new THREE.Color(0xf0c9ab),color=new THREE.Color();
+  const gardenTint=new THREE.Color(),wallNormal=new THREE.Vector3(),smoothWall=new THREE.Vector3();
   for (let index = 0; index < indices.length; index += 3) {
     a.fromArray(positions, indices[index] * 3);
     b.fromArray(positions, indices[index + 1] * 3);
     c.fromArray(positions, indices[index + 2] * 3);
     normal.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a)).normalize();
-    const steep = normal.y < 0.7 ? 1 : 0;
-    faces[steep].push(...a, ...b, ...c);
-    color.setHex(steep ? 0xf0c9ab : 0xf2e6cf);
     for (let corner = 0; corner < 3; corner++) {
-      const vertex = indices[index + corner];
-      const habitat=getArcticGarden(positions[vertex*3]*25,positions[vertex*3+2]*25);
-      const groundTint=color.clone();
-      if(habitat&&!steep)groundTint.lerp(new THREE.Color(habitat.region.color),habitat.blend*.28);
-      tint[steep].push(groundTint.r, groundTint.g, groundTint.b); occlusion[steep].push(concavity[vertex]);
-      shellMasks[steep].push(Math.round(255*shellFieldBlend(positions[vertex*3]*25,positions[vertex*3+2]*25)));
-      armorMasks[steep].push(Math.round(255*shellFieldArmorBlend(positions[vertex*3]*25,positions[vertex*3+2]*25)));
-      wallNormal.fromBufferAttribute(smoothNormals,vertex);
-      if(steep){
-        const weathering=canyonSurfaceAt(positions[vertex*3]*25,positions[vertex*3+2]*25).blend*.72;
-        wallNormal.copy(normal).lerp(smoothWall.fromBufferAttribute(smoothNormals,vertex),weathering).normalize();
-      }
-      normals[steep].push(wallNormal.x,wallNormal.y,wallNormal.z);
+      const target=index+corner,vertex=indices[target],at=vertex*3;
+      const x=positions[at]*25,y=positions[at+2]*25,habitat=getArcticGarden(x,y);
+      smoothWall.fromBufferAttribute(smoothNormals,vertex);
+      const slope=THREE.MathUtils.smoothstep(1-smoothWall.y,.10,.65);
+      color.copy(sandTint).lerp(rockTint,slope);
+      if(habitat)color.lerp(gardenTint.setHex(habitat.region.color),habitat.blend*.28*(1-slope));
+      const weathering=canyonSurfaceAt(x,y).blend*.72;
+      const facet=THREE.MathUtils.smoothstep(1-normal.y,.27,.68)*(1-weathering);
+      wallNormal.copy(smoothWall).lerp(normal,facet).normalize();
+      faces[target*3]=positions[at];faces[target*3+1]=positions[at+1];faces[target*3+2]=positions[at+2];
+      color.toArray(tints,target*3);wallNormal.toArray(normals,target*3);
+      occlusion[target]=concavity[vertex];shellMasks[target]=Math.round(255*shellFieldBlend(x,y));
+      armorMasks[target]=Math.round(255*shellFieldArmorBlend(x,y));
     }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute([...faces[0], ...faces[1]], 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute([...tint[0], ...tint[1]], 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute([...normals[0], ...normals[1]], 3));
-  geometry.setAttribute("sedimentOcclusion", new THREE.Float32BufferAttribute([...occlusion[0], ...occlusion[1]], 1));
-  geometry.setAttribute('shellFieldBlend',new THREE.Uint8BufferAttribute([...shellMasks[0],...shellMasks[1]],1,true));
-  geometry.setAttribute('shellFieldArmor',new THREE.Uint8BufferAttribute([...armorMasks[0],...armorMasks[1]],1,true));
-  geometry.addGroup(0, faces[0].length / 3, 0);
-  geometry.addGroup(faces[0].length / 3, faces[1].length / 3, 1);
+  geometry.setAttribute("position",new THREE.BufferAttribute(faces,3));
+  geometry.setAttribute("color",new THREE.BufferAttribute(tints,3));
+  geometry.setAttribute("normal",new THREE.BufferAttribute(normals,3));
+  geometry.setAttribute("sedimentOcclusion",new THREE.BufferAttribute(occlusion,1));
+  geometry.setAttribute('shellFieldBlend',new THREE.BufferAttribute(shellMasks,1,true));
+  geometry.setAttribute('shellFieldArmor',new THREE.BufferAttribute(armorMasks,1,true));
+  geometry.addGroup(0,indices.length,0);
   indexed.dispose();
   return addCanyonSurfaceMask(addNaturalSandMask(addGravelMask(projectSurfaceUVs(geometry))));
 }
@@ -368,6 +379,7 @@ export class Scene {
     this.renderer.toneMappingExposure = 1.03;
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.materials = createMaterials({
       resolution: this.quality.textureResolution,
       maxAnisotropy: Math.min(this.quality.mobile ? 2 : 8, this.renderer.capabilities.getMaxAnisotropy()),
@@ -390,6 +402,7 @@ export class Scene {
     this.heatLights = [];
     this.reducedMotion = globalThis.window?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     this.clock = 0;
+    this.arcticWeatherMode=loadArcticWeather();
     this.addEnvironment();
     this.resize();
     this.contextLost = false;
@@ -401,13 +414,14 @@ export class Scene {
     canvas.addEventListener("webglcontextrestored", () => {
       this.contextLost = false;
       this.waterShadersScheduled = false;
+      this.referenceShadowTime = null;
     });
   }
 
   resize() {
     const viewport = browserViewport(), width = viewport.width;
     this.height = viewport.height;
-    this.renderer.setPixelRatio(getRenderPixelRatio(viewport));
+    this.renderer.setPixelRatio(getRenderPixelRatio(viewport) * (this.framePixelScale ?? 1));
     this.renderer.setSize(
       width,
       this.height,
@@ -418,12 +432,22 @@ export class Scene {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Change buffer resolution without rebuilding terrain or its materials. */
+  setFrameQuality({ pixelScale, groundScale }) {
+    this.quality.groundScale = groundScale;
+    if ((this.framePixelScale ?? 1) === pixelScale) return;
+    this.framePixelScale = pixelScale;
+    this.resize();
+  }
+
   /** yaw 0 faces north; positive yaw turns east. Positive pitch looks up. */
   setLook(yaw, pitch) {
     if (Number.isFinite(yaw)) this.yaw = yaw;
     if (Number.isFinite(pitch))
       this.pitch = Math.max(-1.25, Math.min(1.25, pitch));
   }
+
+  setArcticWeather(value){this.arcticWeatherMode=normalizeArcticWeather(value);this.invalidate?.();}
 
   resetView() {
     this.bob = 0;
@@ -529,27 +553,26 @@ export class Scene {
   }
 
   addSeabed() {
+    this.arcticReferenceMaterials??=new ArcticReferenceMaterials({onReady:()=>{if(!this.disposed)this.invalidate?.();}});
+    this.spiresStoneDetail??=new SpiresStoneDetail({onReady:()=>{if(!this.disposed)this.invalidate?.();}});
     this.gravelMaps??=createGravelMaps();
     this.marineDetails??=new MarineTextureDetail({gravelMaps:this.gravelMaps,onReady:()=>{if(!this.disposed)this.invalidate?.();}});
     this.shellFieldMap??=createShellFieldTexture();
     this.shellFieldNormalMap??=createShellFieldNormalTexture();
-    const floor = seabedGeometry();
-    const sand = this.materials?.sand?.clone() ?? matte(0xffffff);
-    const rock = this.materials?.rock?.clone() ?? matte(0xffffff);
+    const floor = addArcticReferenceMask(seabedGeometry());
+    const sand = this.materials?.sand?.clone() ?? new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96});
     sand.flatShading = false;
-    rock.flatShading = false; // Explicit face normals retain hard cliffs; canyon normals can soften.
-    for (const material of [sand, rock]) {
-      material.vertexColors = true;
-      applyTerrainSurface(material, this.materials, this.waterMaterial?.uniforms.time ?? { value: 0 });
-      applyNaturalSandSurface(material);
-      applyShellFieldSurface(material,this.shellFieldMap,this.shellFieldNormalMap,true);
-      applyGravelSurface(material,this.gravelMaps);
-      applyCanyonRockSurface(material);
-      if(!this.previewNoFog)applyWaterMedium(material);
-    }
+    sand.vertexColors = true;
+    applyTerrainSurface(sand, this.materials, this.waterMaterial?.uniforms.time ?? { value: 0 });
+    applyNaturalSandSurface(sand);
+    applyShellFieldSurface(sand,this.shellFieldMap,this.shellFieldNormalMap,true);
+    applyGravelSurface(sand,this.gravelMaps);
+    applyCanyonRockSurface(sand,this.spiresStoneDetail.maps);
+    applyArcticReferenceMaterial(sand,this.arcticReferenceMaterials,'sand',{reefMaps:this.spiresStoneDetail.maps});
+    if(!this.previewNoFog)applyWaterMedium(sand);
     this.seabedBatch = createSeabedBatch(floor);
     this.seabedChunks = this.seabedBatch.chunks;
-    this.seabed = new THREE.Mesh(floor, [sand, rock]);
+    this.seabed = new THREE.Mesh(floor, sand);
     this.seabed.name = "sandy-seabed";
     this.seabed.receiveShadow = true;
     this.scene.add(this.seabed);
@@ -566,6 +589,8 @@ export class Scene {
       Uint8Array.from(PREPARED_SEABED_STONES,stone=>Math.round(255*shellFieldBlend(stone.x,stone.y))),1,true));
     stoneGeometry.setAttribute('gravelBlend',new THREE.InstancedBufferAttribute(
       Uint8Array.from(PREPARED_SEABED_STONES,stone=>Math.round(255*seabedGravelBlend(stone.x,stone.y))),1,true));
+    stoneGeometry.setAttribute('arcticReference',new THREE.InstancedBufferAttribute(
+      Uint8Array.from(PREPARED_SEABED_STONES,stone=>Math.round(255*arcticSandWeight(stone.x,stone.y))),1,true));
     const stoneMaterial=this.materials?.rock?.clone()??matte(0xd88945);
     stoneMaterial.flatShading=false;
     const rocks = new THREE.InstancedMesh(
@@ -573,12 +598,14 @@ export class Scene {
       applyGravelSurface(applyShellFieldSurface(stoneMaterial,this.shellFieldMap,this.shellFieldNormalMap),this.gravelMaps),
       PREPARED_SEABED_STONES.length,
     );
+    applyArcticReferenceMaterial(stoneMaterial,{maps:{stone:this.spiresStoneDetail.maps}},'stone',{masked:true});
     rocks.name = "seabed-stones";
     const transform = new THREE.Object3D();
     for (const [index,stone] of PREPARED_SEABED_STONES.entries()) {
       getSeabedStonePose(stone,transform);rocks.setMatrixAt(index,transform.matrix);
     }
     rocks.receiveShadow = true;
+    rocks.castShadow=true;
     this.scene.add(rocks);
   }
 
@@ -622,6 +649,8 @@ export class Scene {
 
   /** @param {import('./world.js').World} world */
   addWorld(world) {
+    this.sulfurMaterialDetail??=new SulfurMaterialDetail({onReady:()=>{if(!this.disposed)this.invalidate?.();}});
+    this.spiresStoneDetail??=new SpiresStoneDetail({onReady:()=>{if(!this.disposed)this.invalidate?.();}});
     markBuriedSeabedChunks(this.seabedChunks, world.forest);
     const terrain = new THREE.Group();
     terrain.name = "ice-field";
@@ -663,7 +692,9 @@ export class Scene {
     this.underwaterFx = new UnderwaterRenderer(world, this.quality);
     this.underwaterFx.bind(this.waterMaterial); this.underwaterFx.bind(this.causticsMaterial);
     this.scene.add(this.underwaterFx.group);
-    this.seaweed = new BlueSeaweedRenderer({...world,seaweed:[...(world.seaweed??[]),...ROCK_TOP_PLANTS]}, this.materials);
+    const anchorKelp = createKelpRockAnchors(PREPARED_WORLD_ROCKS);
+    const seaweed = [...(world.seaweed ?? []), ...ROCK_TOP_PLANTS].map(plant => anchorKelp(plant)).filter(Boolean);
+    this.seaweed = new BlueSeaweedRenderer({seaweed}, this.materials);
     this.scene.add(this.seaweed.group);
     this.plants = new BiomePlantRenderer(world, this.quality);
     this.scene.add(this.plants.group);
@@ -671,30 +702,46 @@ export class Scene {
     this.mossTexture??=new MossTextureDetail({resolution:this.quality?.mobile?256:512,onReady:()=>{if(!this.disposed)this.invalidate?.();}});
     applyMossTexture(this.forest.materials.moss,this.mossTexture,'green');
     this.scene.add(this.forest.group);
-    this.worldRocks=new WorldRockRenderer(this.scene,this.materials,PREPARED_WORLD_ROCKS);
+    this.worldRocks=new WorldRockRenderer(this.scene,this.materials,PREPARED_WORLD_ROCKS,{decorateMaterial:(material,{habitat})=>{
+      if(habitat==='cold'||habitat==='sulfur'||habitat==='kelp'||habitat==='spires'){
+        material.userData.referenceGroundDetail={kind:'boulder'};
+        applySpiresStoneDetail(material,this.spiresStoneDetail,{warm:habitat==='kelp'});
+      }
+    }});
     const boulderSandMaterial=this.materials.sand.clone();
     boulderSandMaterial.color.setHex(0xd8c49b);
     boulderSandMaterial.vertexColors=true;boulderSandMaterial.roughness=.96;boulderSandMaterial.metalness=0;
-    const boulderSand=new THREE.Mesh(createWorldRockSandGeometry(PREPARED_WORLD_ROCKS),boulderSandMaterial);
+    const boulderSandGeometry=addArcticReferenceMask(createWorldRockSandGeometry(PREPARED_WORLD_ROCKS));
+    applyArcticReferenceMaterial(boulderSandMaterial,this.arcticReferenceMaterials,'sand');
+    const boulderSand=new THREE.Mesh(boulderSandGeometry,boulderSandMaterial);
     boulderSand.name='underwater-boulder-sand';boulderSand.receiveShadow=true;this.scene.add(boulderSand);
     this.worldBarnacles=new WorldBarnacleRenderer(world,this.materials);this.scene.add(this.worldBarnacles.group);
     this.jellyfishSpires=new JellyfishSpiresRenderer(world,{material:this.materials.rock,decorateMaterial:material=>{
       material.normalMap=null;
-      applyBasaltDetail(material,this.marineDetails.basaltMaps);if(!this.previewNoFog)applyWaterMedium(material);return material;
-    }});this.scene.add(this.jellyfishSpires.group);
+      applySpiresStoneDetail(material,this.spiresStoneDetail);if(!this.previewNoFog)applyWaterMedium(material);return material;
+    }});this.jellyfishSpires.mesh.castShadow=true;this.scene.add(this.jellyfishSpires.group);
     this.spiresSubmarine=new SpiresSubmarineRenderer(this.materials);this.scene.add(this.spiresSubmarine.group);
-    this.spiresGrowth=new SpiresMarineGrowthRenderer({materials:this.materials,mobile:this.quality?.mobile,
-      decorateMaterial:material=>{if(material.name==='spires-moss')applyMossTexture(material,this.mossTexture,'purple');}});this.scene.add(this.spiresGrowth.group);
     this.gravelPebbles=new GravelPebblesRenderer(world,{mobile:this.quality?.mobile,decorateMaterial:material=>{if(!this.previewNoFog)applyWaterMedium(material);}});
     this.scene.add(this.gravelPebbles.group);
     const cliffSurface={map:this.shellFieldMap,normalMap:this.shellFieldNormalMap};
     this.saltCave=new SaltCaveRenderer(this.materials,cliffSurface);this.scene.add(this.saltCave.group);
-    this.sulfuric=new SulfuricBiomeRenderer(this.materials,cliffSurface);this.scene.add(this.sulfuric.group);
+    const sulfurSurface={decorateMaterial:material=>decorateSulfurMaterial(material,this.sulfurMaterialDetail)};
+    this.sulfuric=new SulfuricBiomeRenderer(this.materials,cliffSurface,sulfurSurface);this.scene.add(this.sulfuric.group);
+    this.sulfurArches=new SulfurArchCanyonRenderer({...sulfurSurface,pieces:world.sulfurCanyonPieces});this.scene.add(this.sulfurArches.group);
+    this.sulfurConceptDecor=new SulfurConceptDecorRenderer(sulfurSurface);this.scene.add(this.sulfurConceptDecor.group);
+    this.sulfurArchWater=new SulfurArchWaterRenderer();this.scene.add(this.sulfurArchWater.group);
+    this.referenceGroundDetail=new ReferenceGroundDetailRenderer({mobile:this.quality?.mobile,decorateMaterial:(material,{kind})=>{
+      if(kind==='ice')applyArcticReferenceMaterial(material,this.arcticReferenceMaterials,'ice');
+      else if(kind==='sulfur'){material.name='reference-ground-sulfur';decorateSulfurMaterial(material,this.sulfurMaterialDetail);}
+      else applySpiresStoneDetail(material,this.spiresStoneDetail);
+    }});this.scene.add(this.referenceGroundDetail.group);
+    for(const mesh of this.worldRocks.meshes)if(mesh.material.userData.spiresStone&&mesh.material.name!=='world-rock-spires')mesh.castShadow=true;
+    for(const mesh of this.sulfurArches.group.children)if(mesh.isMesh)mesh.castShadow=true;
     for(const region of['main','sulfur']){
       const geometry=createPerimeterGround(region),material=(region==='main'?this.materials?.sand:this.materials?.rock)?.clone()??matte(0xffffff);
       material.vertexColors=true;material.color.setHex(0xffffff);
       if(region==='main'){addGravelMask(geometry);applyGravelSurface(material,this.gravelMaps);if(!this.previewNoFog)applyWaterMedium(material);}
-      if(region==='sulfur')material.map=null;
+      if(region==='sulfur'){material.map=null;material.name='sulfuric-ground';decorateSulfurMaterial(material,this.sulfurMaterialDetail);}
       const collar=new THREE.Mesh(geometry,material);collar.name=`perimeter-${region}-ground`;collar.receiveShadow=true;this.scene.add(collar);
       if(region==='main'&&this.causticsMaterial){const caustics=new THREE.Mesh(geometry.clone(),this.causticsMaterial);caustics.name='perimeter-main-caustics';caustics.position.y=.012;caustics.renderOrder=1;this.scene.add(caustics);}
     }
@@ -703,8 +750,13 @@ export class Scene {
     this.tundra = new IcebergTundraRenderer(world, this.quality);
     this.scene.add(this.tundra.group);
     const basinWalls=new THREE.Mesh(projectSurfaceUVs(createBasinWallGeometry(world.platforms)),this.materials.ice.clone());
-    basinWalls.material.side=THREE.DoubleSide;basinWalls.name='icy-basin-pressure-ridges';this.scene.add(basinWalls);
-    this.arcticGardens = new ArcticGardenRenderer(world, this.quality);
+    basinWalls.material.side=THREE.DoubleSide;basinWalls.material.userData.iceRidge=true;
+    basinWalls.name='icy-basin-pressure-ridges';this.scene.add(basinWalls);
+    const gardens = world.arcticGardens;
+    this.arcticGardens = new ArcticGardenRenderer({arcticGardens: {
+      ...gardens,
+      kelp: (gardens?.kelp ?? []).map(plant => anchorKelp(plant, {upright: true})).filter(Boolean),
+    }}, this.quality);
     this.scene.add(this.arcticGardens.group);
     this.basinCaves=new BasinCaveRenderer(world,this.materials);this.scene.add(this.basinCaves.group);
     this.basinDetails=new BasinDetailsRenderer(world,this.materials);this.scene.add(this.basinDetails.group);
@@ -748,8 +800,8 @@ export class Scene {
     for(const room of this.basinCaves?.rooms??[])if(room.shell)staticMeshes.push(room.shell);
     const saltShell=this.saltCave?.group?.getObjectByName('salt-cavern-continuous-floor-walls-roof');if(saltShell?.isMesh)staticMeshes.push(saltShell);
     this.staticRenderDistance=new StaticRenderDistance(staticMeshes);
-    const staticInstances=[...(this.worldRocks?.meshes??[]),...Object.values(this.flora?.tubes??{}),this.flora?.ridges,
-      this.scene.getObjectByName('seabed-stones'),this.scene.getObjectByName('ice-island-underside-spikes'),...(this.sulfuric?.instances??[])].filter(Boolean);
+    const staticInstances=[...(this.worldRocks?.meshes??[]),...Object.values(this.flora?.tubes??{}),
+      this.scene.getObjectByName('seabed-stones'),this.scene.getObjectByName('ice-island-underside-spikes')].filter(Boolean);
     this.instanceRenderDistance=new InstanceRenderDistance(staticInstances);
     this.distanceGroups=[this.shuttle,this.largeGlacierWreck?.group,this.spiresSubmarine?.group,this.basinMerchCargo?.group,this.crobanMango?.group,
       ...(this.heatLights??[]).map(light=>light.parent),...(this.parts?.values()??[])].filter(group=>group&&group!==this.scene).map(group=>{
@@ -761,6 +813,7 @@ export class Scene {
         if(material.userData?.firstPerson)return;
         const role=material.userData?.glacialRole;
         if(role==='ice'||role==='snow')applyGlacialIceFinish(material,{snow:role==='snow'});
+        if(role==='ice')applyArcticReferenceMaterial(material,this.arcticReferenceMaterials,'ice');
         if(!this.previewNoFog)applyWaterMedium(material);
         // The fade shader shares the water medium's distance varying. Clear
         // inspection previews omit both effects; geometry culling still applies.
@@ -819,23 +872,26 @@ export class Scene {
       "penguins", "cliffwings", "penguinEggs", "penguinIslandNests"]) this[name]?.update(world, animation, reducedMotion, camera, quality);
   }
 
-  /** Two merged meshes keep the entire enclosing cliff range inexpensive. */
+  /** Regional stone draws keep the sulfur finish off the other coastlines. */
   addBorders(borders) {
     this.shellFieldMap??=createShellFieldTexture();
     this.shellFieldNormalMap??=createShellFieldNormalTexture();
     const group = new THREE.Group();
     group.name = "world-border";
     this.borderGroup=group;
-    for (const kind of ["iceberg", "stone"]) {
-      if (!borders.some((entry) => entry.kind === kind)) continue;
+    for (const [kind,region,name] of [["iceberg",null,"iceberg-border"],["stone","main","stone-border"],["stone","sulfur","sulfur-stone-border"]]) {
+      const selected=borders.filter(entry=>entry.kind===kind&&(!region||(entry.region??'main')===region));
+      if (!selected.length) continue;
       const material = kind === "iceberg"
-        ? (this.materials?.ice ?? matte(0xffffff, { vertexColors: true }))
+        ? (this.materials?.ice?.clone() ?? matte(0xffffff, { vertexColors: true }))
         : applyShellFieldSurface(this.materials?.rock?.clone() ?? matte(0xe28b45),this.shellFieldMap,this.shellFieldNormalMap);
-      const geometry=kind==='stone'?finishOrangeBorderGeometry(borderGeometry(borders,kind)):borderGeometry(borders,kind);
+      const geometry=kind==='stone'?finishOrangeBorderGeometry(borderGeometry(selected,kind)):borderGeometry(selected,kind);
+      if(kind==='iceberg')material.userData.iceRidge=true;
       if(kind==='stone')material.flatShading=false;
       if(kind==='stone')addShellFieldBorderMask(geometry);
+      if(region==='sulfur'){material.name='sulfur-perimeter-cliff';decorateSulfurMaterial(material,this.sulfurMaterialDetail);}
       const cliffs = new THREE.Mesh(geometry, material);
-      cliffs.name = `${kind}-border`;
+      cliffs.name = name;
       cliffs.receiveShadow = true;
       group.add(cliffs);
     }
@@ -845,9 +901,7 @@ export class Scene {
   /** Shared downward cones use exactly the simulation's spike positions and sizes. */
   addIceSpikes(spikes) {
     if (!spikes.length) return;
-    const geometry = new THREE.ConeGeometry(1, 1, 7, 1, true);
-    geometry.rotateZ(Math.PI);
-    geometry.translate(0, -0.5, 0);
+    const geometry = createArcticIcicleGeometry();
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(
       new Float32Array(geometry.attributes.position.count * 3).fill(1), 3));
     const material = this.materials?.ice ?? matte(0x91cfe4, { vertexColors: true });
@@ -855,9 +909,7 @@ export class Scene {
     mesh.name = "ice-island-underside-spikes";
     const transform = new THREE.Object3D();
     spikes.forEach((spike, index) => {
-      transform.position.set(spike.x / WORLD_SCALE, spike.z / WORLD_SCALE, spike.y / WORLD_SCALE);
-      transform.scale.set(spike.radius / WORLD_SCALE, spike.length / WORLD_SCALE, spike.radius / WORLD_SCALE);
-      transform.updateMatrix();
+      setArcticIciclePose(spike,transform);
       mesh.setMatrixAt(index, transform.matrix);
     });
     mesh.receiveShadow = true;
@@ -1378,6 +1430,7 @@ export class Scene {
   draw(world, time, dt, moving) {
     if (this.disposed || this.contextLost) return;
     if (!this.worldReady) this.addWorld(world);
+    if(world.player.x>=JELLYFISH_SPIRES.minX-1400)this.prepareSpiresGrowth();
     this.marineDetails?.update(world.player,this.renderDistance??80);
     for(const entry of this.distanceGroups??[]){if(entry.hidden){entry.group.visible=true;entry.hidden=false;}}
     if (dt > 0 && !this.reducedMotion) this.clock += dt;
@@ -1385,7 +1438,6 @@ export class Scene {
     // The saved simulation clock pauses with the expedition, independently of
     // reduced-motion animation and the page's lifetime.
     const cycle = sampleDayNight(world.elapsed, this.dayNight ??= {});
-    const weather = sampleWeather(world.elapsed, this.weather ??= {});
     const saltSection=getSaltCave(world.player.x,world.player.y,world.player.z,EYE_HEIGHT);
     const caveSection=saltSection??getBasinCave(world.player.x,world.player.y,world.player.z+EYE_HEIGHT);
     const activeWaterLevel=basinWaterLevel(world.player);
@@ -1394,11 +1446,37 @@ export class Scene {
     const saltSurfaceAir=Boolean(saltSection&&!underwater&&world.player.z+EYE_HEIGHT>(getSulfuricGround(world.player.x,world.player.y)??Infinity));
     const caveAir=Boolean(caveSection&&!underwater&&!saltSurfaceAir);
     const biome = getWorldBiome(world, world.player.x, world.player.y, underwater);
+    const arcticWater=isArcticWater(biome);
+    const arcticClimate=biome==='arctic'||biome==='iceberg-tundra';
+    const clearArcticWeather=arcticClimate&&this.arcticWeatherMode==='clear';
     const sulfuricAir=(biome==='sulfuric-land'||saltSurfaceAir)&&!underwater;
+    const sulfurWeather=biome==='sulfuric-land'||biome==='salt-cave'||saltSurfaceAir;
+    const cliffAir=underwater||caveSection||sulfurWeather?0:cliffAirBlendAt(world.player.x,world.player.y);
+    const weather=sampleArcticWeather(world.elapsed,sulfurWeather||clearArcticWeather?'clear':'changing',this.weather??={});
+    if(cliffAir>0&&clearArcticWeather){
+      const local=sampleWeather(world.elapsed,this.cliffWeather??={});
+      weather.storm=local.storm*cliffAir;
+      weather.cloudiness=THREE.MathUtils.lerp(weather.cloudiness,local.cloudiness,cliffAir);
+      weather.wind=THREE.MathUtils.lerp(weather.wind,local.wind,cliffAir);
+    }
+    const geothermalAir=sulfuricAir&&!saltSurfaceAir&&!isSulfurArchCanyon(world.player.x,world.player.y);
+    const conceptCanyon=Boolean(world.sulfurCanyonPieces)&&sulfuricAir&&!geothermalAir&&!saltSurfaceAir;
+    const archPond=sulfurArchWaterLevel(world.player)!==null;
     const blueOcean = !sulfuricAir&&(biome === "blue-ocean" || getBiome(world.player.x) === "blue-ocean");
     const forestAir = biome === "purple-forest";
     const arcticWeather = !underwater&&!caveSection&&!blueOcean&&!forestAir&&!sulfuricAir;
+    const rainStorm=!underwater&&!caveSection&&!sulfurWeather&&(blueOcean||forestAir)&&weather.storm>0;
+    const referenceLighting=biome==='arctic'||biome==='iceberg-tundra'||biome==='jellyfish-spires'||sulfuricAir||archPond;
+    if(this.renderer.shadowMap){
+      this.renderer.shadowMap.enabled=referenceLighting&&!caveSection;
+      this.keyLight.castShadow=this.renderer.shadowMap.enabled;
+      if (!this.keyLight.castShadow) this.referenceShadowTime = null;
+    }
     if(forestAir||biome==='jellyfish-spires')this.mossTexture?.start();
+    if(biome==='jellyfish-spires')this.spiresStoneDetail?.start();
+    if(arcticWater)this.arcticReferenceMaterials?.start();
+    if(biome==='arctic'||biome==='sulfuric-land'||biome==='blue-kelp-forest')this.spiresStoneDetail?.start();
+    if(sulfuricAir||archPond)this.sulfurMaterialDetail?.start();
     // Physical perimeter cliffs remain visible at the ocean surface as well.
     if(this.borderGroup)this.borderGroup.visible=true;
     const forestBlend = forestAir ? forestLightBlend(world.forest, world.player.x, world.player.y) : 0;
@@ -1439,17 +1517,42 @@ export class Scene {
       this.ambient.intensity=.72;this.keyLight.intensity=.32;this.scene.environmentIntensity=.32;
     }
     if(sulfuricAir){
-      this.scene.background.setHex(0xc8bd83);this.scene.fog.color.copy(this.scene.background);this.scene.fog.density=.008;
-      this.ambient.color.setHex(0xffedc6);this.ambient.groundColor.setHex(0x766c45);this.keyLight.color.setHex(0xffe8b0);
+      this.scene.background.setHex(geothermalAir?0xc0a58a:0xaa916d);this.scene.fog.color.copy(this.scene.background);this.scene.fog.density=geothermalAir?.0058:.0087;
+      this.ambient.color.setHex(geothermalAir?0xe9ddd0:0xe6d6ad);this.ambient.groundColor.setHex(geothermalAir?0x76604d:0x68604a);
+      this.keyLight.color.setHex(geothermalAir?0xffdbac:0xffe5a7);
+      this.ambient.intensity*=1.08;this.keyLight.intensity*=1.05;this.scene.environmentIntensity*=.94;
+    }
+    if(underwater&&archPond&&!saltSection){
+      this.scene.background.setHex(0x1d6972);this.scene.fog.color.copy(this.scene.background);this.scene.fog.density=.10;
+      this.ambient.color.setHex(0xade2dd);this.ambient.groundColor.setHex(0x254348);this.keyLight.color.setHex(0xe8eddb);
+      this.ambient.intensity=.9;this.keyLight.intensity=.85;this.scene.environmentIntensity=.45;
     }
     if(arcticWeather){
+      if(clearArcticWeather){
+        const clear=1-cliffAir;
+        this.scene.background.lerp(CLEAR_ARCTIC_SKY,clear);this.ambient.color.lerp(CLEAR_ARCTIC_FILL,clear);this.ambient.groundColor.lerp(CLEAR_ARCTIC_GROUND,clear);
+        this.keyLight.color.lerp(CLEAR_ARCTIC_SUN,clear);this.keyLight.intensity*=1+.08*clear;this.scene.environmentIntensity*=1+.12*clear;
+      }
       this.scene.background.lerp(STORM_AIR_TINT,weather.storm*.38);
-      this.scene.fog.density=.006+weather.cloudiness*.006+weather.storm*.022;
+      this.scene.fog.density=(clearArcticWeather?THREE.MathUtils.lerp(.0028,.006,cliffAir):.006)+weather.cloudiness*.006+weather.storm*.022;
       this.ambient.intensity*=1-weather.cloudiness*.12;
       this.keyLight.intensity*=1-weather.cloudiness*.45-weather.storm*.3;
       this.scene.environmentIntensity*=1-weather.cloudiness*.18;
     }
+    if(rainStorm){
+      this.scene.background.lerp(STORM_AIR_TINT,weather.storm*.68);
+      this.scene.fog.density+=.016*weather.storm;
+      this.ambient.intensity*=1-.28*weather.storm;
+      this.keyLight.intensity*=1-.72*weather.storm;
+      this.scene.environmentIntensity*=1-.45*weather.storm;
+    }
+    if(cliffAir>0)this.scene.background.lerp(CLIFF_AIR_TINT,cliffAir*(.40+.25*weather.cloudiness));
     if(!caveAir&&(!saltSection||saltSurfaceAir))applyDayNightLighting(this,cycle,underwater);
+    if(conceptCanyon){
+      this.scene.background.setHex(0xb49857);this.scene.fog.color.copy(this.scene.background);this.scene.fog.density=.011;
+      this.ambient.color.setHex(0xe4cfa8);this.ambient.groundColor.setHex(0x59412c);this.ambient.intensity*=.68;
+      this.keyLight.color.setHex(0xffcd78);this.keyLight.intensity*=1.22;this.scene.environmentIntensity*=.66;
+    }
     if(this.previewNoFog){
       this.scene.fog.density=0;
       if(underwater){
@@ -1461,6 +1564,7 @@ export class Scene {
     this.waterMaterial.uniforms.underwater.value = underwater ? 1 : 0;
     this.waterMaterial.uniforms.viewerDepth.value = depth;
     this.waterMaterial.uniforms.daylight.value = cycle.daylight;
+    this.waterMaterial.uniforms.arcticReference.value=arcticWater&&!caveSection?1:0;
     this.waterMaterial.uniforms.sunDirection.value.set(cycle.sunX,cycle.sunY,cycle.sunZ);
     this.causticsMaterial.uniforms.time.value = animation;
     this.causticsMaterial.uniforms.waterLevel.value = activeWaterLevel/WORLD_SCALE;
@@ -1468,6 +1572,7 @@ export class Scene {
     this.causticsMaterial.uniforms.sunStrength.value = cycle.daylight;
     this.water.position.x = world.player.x / WORLD_SCALE;
     this.water.position.z = world.player.y / WORLD_SCALE;
+    this.water.visible=!isSulfurArchCanyon(world.player.x,world.player.y);
     const walking =
       moving &&
       !world.player.jumping &&
@@ -1487,9 +1592,23 @@ export class Scene {
     this.driftIce?.update(animation,this.reducedMotion,this.camera.position,this.renderDistance??Infinity);
     const tremor=sampleSandWormShake(world,this.reducedMotion);
     this.camera.position.x+=tremor.x;this.camera.position.y+=tremor.y;this.camera.rotation.z+=tremor.roll;
-    this.conceptSky?.update(this.camera, this.scene.background, underwater, blueOcean, forestBlend, forestAir,animation,this.reducedMotion,cycle,arcticWeather?weather:null);
+    const polarSkyWindow=underwater&&arcticWater&&!caveSection&&depth<14;
+    this.conceptSky?.update(this.camera, this.scene.background, underwater&&!polarSkyWindow, blueOcean, forestBlend, forestAir,animation,this.reducedMotion,cycle,arcticWeather||rainStorm?weather:null);
+    if(this.conceptSky&&(polarSkyWindow||arcticWeather&&clearArcticWeather)){
+      const uniforms=this.conceptSky.material.uniforms;
+      const clear=polarSkyWindow?1:1-cliffAir;
+      const zenith=(this.clearArcticZenith??=new THREE.Color()).copy(CLEAR_ARCTIC_ZENITH).multiplyScalar(.08+.92*cycle.daylight);
+      uniforms.zenith.value.lerp(zenith,clear);
+      uniforms.cloudStrength.value=THREE.MathUtils.lerp(uniforms.cloudStrength.value,.10,clear);
+      if(polarSkyWindow){
+        uniforms.windowCutoff.value=.02;this.conceptSky.mountains.mesh.visible=false;this.conceptSky.fallingShips.group.visible=false;
+      }
+    }
     if(sulfuricAir&&this.conceptSky){
-      this.conceptSky.material.uniforms.zenith.value.setHex(0x827849).multiplyScalar(.13+.87*cycle.daylight);
+      this.conceptSky.material.uniforms.zenith.value.setHex(conceptCanyon?0x66573c:geothermalAir?0x9d8b7b:0x7b6e57).multiplyScalar(.13+.87*cycle.daylight);
+      this.conceptSky.material.uniforms.cloudTint.value.setHex(conceptCanyon?0xddba72:geothermalAir?0xd4b899:0xbba27c).multiplyScalar(.16+.84*cycle.daylight);
+      this.conceptSky.material.uniforms.cloudStrength.value=geothermalAir?.34:.65;
+      this.conceptSky.material.uniforms.sulfurHaze.value=conceptCanyon?.85:geothermalAir?1:.52;
       this.conceptSky.mountains.mesh.visible=false;
     }
     if(this.conceptSky&&Math.abs(world.player.x-SULFURIC_PASSAGE.x)<400&&world.player.y<SULFURIC_PASSAGE.frontY+300)
@@ -1503,6 +1622,7 @@ export class Scene {
     const lightY = underwater ? this.camera.position.y : 0;
     const moon = cycle.sunY < 0 ? -1 : 1;
     if(caveAir||(saltSection&&!saltSurfaceAir))this.keyLight.position.set(lightX-40,lightY+55,lightZ-80);
+    else if(conceptCanyon)this.keyLight.position.set(lightX-55,lightY+62,lightZ-55);
     else this.keyLight.position.set(lightX + cycle.sunX * moon * 100, lightY + Math.max(.04,cycle.sunY * moon) * 100,
       lightZ + cycle.sunZ * moon * 100);
     this.keyLight.target.position.set(lightX, lightY, lightZ);
@@ -1552,8 +1672,12 @@ export class Scene {
     this.flora?.update(animation, this.reducedMotion, this.camera.position,this.quality);
     this.forest?.update(world, animation, this.reducedMotion, this.camera.position, this.quality);
     this.sulfuric?.update(this.camera.position,animation,this.reducedMotion,world.elapsed,this.quality);
+    this.sulfurArches?.update(this.camera.position,isSulfurArchCanyon(world.player.x,world.player.y)?140:this.renderDistance??80);
+    this.sulfurConceptDecor?.update(this.camera.position,this.quality);
+    this.sulfurArchWater?.update(this.camera.position,animation,this.reducedMotion);
     this.jellyfishSpires?.update(world,this.camera.position,this.renderDistance??80);
     this.gravelPebbles?.update(this.camera.position,this.quality,this.renderDistance??80);
+    this.referenceGroundDetail?.update(this.camera.position,this.quality,this.renderDistance??80);
     this.spiresGrowth?.update(this.camera,this.renderDistance??80,animation,this.reducedMotion,{mobile:this.quality?.mobile});
     this.seaweed?.update(animation, this.reducedMotion, this.camera.position, this.quality);
     this.arcticGardens?.update(animation, this.reducedMotion, this.camera.position, this.quality);
@@ -1565,7 +1689,8 @@ export class Scene {
       daylight:cycle.daylight,
     });
     const fogDepth = fogVisibilityDepth(this.scene.fog.density, .0001);
-    let shadowFrustum;
+    const referenceShadowCamera = this.prepareReferenceShadows(time, dt === 0);
+    const shadowFrustum = referenceShadowCamera ? this.keyLight.shadow.getFrustum() : null;
     for (const { group, volume, worldBounds } of this.terrainChunks ?? []) {
       const distance = Math.hypot(this.camera.position.x - volume.x / WORLD_SCALE,
         this.camera.position.z - volume.y / WORLD_SCALE);
@@ -1575,17 +1700,11 @@ export class Scene {
         || boxViewDepth(worldBounds, this.camera.position, this.diveDirection) < fogDepth) continue;
       // A fog-hidden island can still shade visible ground. Retain possible
       // casters in the light's own frustum, independently of the viewer.
-      if (this.keyLight.castShadow && !shadowFrustum) {
-        this.keyLight.updateWorldMatrix(true, false);
-        this.keyLight.target.updateWorldMatrix(true, false);
-        this.keyLight.shadow.updateMatrices(this.keyLight);
-        shadowFrustum = this.keyLight.shadow.getFrustum();
-      }
       group.visible = Boolean(shadowFrustum?.intersectsBox(worldBounds));
     }
     updateSeabedBatchVisibility(this.seabedBatch, this.camera, this.scene.fog.density,this.renderDistance??Infinity);
-    this.staticRenderDistance?.update(this.camera,this.renderDistance??Infinity,this.scene.fog.density);
-    this.instanceRenderDistance?.update(this.camera.position,this.renderDistance??Infinity,this.camera,this.scene.fog.density);
+    this.staticRenderDistance?.update(this.camera,this.renderDistance??Infinity,this.scene.fog.density,referenceShadowCamera);
+    this.instanceRenderDistance?.update(this.camera.position,this.renderDistance??Infinity,this.camera,this.scene.fog.density,referenceShadowCamera);
     for (const item of world.items) {
       const object = this.parts.get(item.id);
       if (!object) continue;
@@ -1616,8 +1735,9 @@ export class Scene {
       light.intensity = 2.25 + Math.sin(animation * 2 + index) * 0.12;
     });
     this.blizzard.update(this.camera.position, animation, {
-      underwater:underwater||Boolean(caveSection)||Boolean(insideUniversalBase(world)), blueOcean: blueOcean || forestAir || sulfuricAir, reducedMotion: this.reducedMotion,
-      boundaryX: BLUE_OCEAN_START_X / WORLD_SCALE,
+      underwater:underwater||Boolean(caveSection)||Boolean(insideUniversalBase(world)), reducedMotion:this.reducedMotion,
+      rain:rainStorm,boundaryX:rainStorm?Infinity:BLUE_OCEAN_START_X/WORLD_SCALE,
+      wind:1+cliffAir*(.30+weather.wind*.42),
       intensity:weather.storm,
     });
     this.bubbles.visible = underwater;
@@ -1641,6 +1761,39 @@ export class Scene {
         this.renderer, this.camera, this.scene, [this.underwaterFx?.group, this.bubbles, this.blizzard?.group].filter(Boolean),
       );
     }
+  }
+
+  /** Draw the depth map at most ten times per second while moving normally.
+   * Keep the projection with its cached map, including for caster culling. */
+  prepareReferenceShadows(time, force) {
+    const map = this.renderer.shadowMap, light = this.keyLight;
+    if (!map?.enabled || !light.castShadow) return null;
+    const origin = this.referenceShadowOrigin ??= new THREE.Vector3();
+    const last = this.referenceShadowTime;
+    if (force || last == null || time < last || time - last >= .1 - 1e-7
+      || origin.distanceToSquared(light.target.position) >= 4) {
+      light.updateWorldMatrix(true, false);
+      light.target.updateWorldMatrix(true, false);
+      light.shadow.updateMatrices(light);
+      origin.copy(light.target.position);
+      this.referenceShadowTime = time;
+      map.needsUpdate = true;
+    }
+    return light.shadow.camera;
+  }
+
+  /** Download and decode the dense moss field on the basin approach. */
+  prepareSpiresGrowth(){
+    if(this.disposed||this.spiresGrowthJob)return;
+    this.spiresGrowthJob=import('./spires-marine-growth.js').then(({SpiresMarineGrowthRenderer})=>{
+      if(this.disposed)return;
+      this.spiresGrowth=new SpiresMarineGrowthRenderer({materials:this.materials,mobile:this.quality?.mobile,
+        decorateMaterial:material=>{
+          if(material.name==='spires-moss')applyMossTexture(material,this.mossTexture,'purple');
+        }});
+      this.scene.add(this.spiresGrowth.group);
+      this.invalidate?.();
+    }).catch(error=>console.warn('[Croba] Spires moss and gardens could not be loaded.',error));
   }
 
   /** Map outlines use the same chipped ice polygons as the 3D world. */
@@ -1686,6 +1839,7 @@ export class Scene {
     context.fillText('SHELL FIELD',0,0);context.restore();
     fillPolygon(SULFUR_PERIMETER,'#cab74b99');
     const sulfurLabel=point((SULFURIC_LAND.minX+SULFURIC_LAND.maxX)/2,(SULFURIC_LAND.minY+SULFURIC_LAND.maxY)/2);context.font='7px sans-serif';context.textAlign='center';context.fillStyle='#f6df75';context.fillText('SULFURIC LAND',sulfurLabel.x,sulfurLabel.y);
+    const canyon=point(-2200,-15600);context.fillStyle='#d9e8d0';context.fillText('SULFUR CANYON',canyon.x,canyon.y-5);
     context.strokeStyle = "#9ec3c610";
     context.lineWidth = 1;
     for (let x = 0; x < width; x += 25) {
@@ -1854,11 +2008,16 @@ export class Scene {
     if (this.disposed) return;
     this.disposed = true;
     this.cancelWaterShaderWarmup?.();
-    const managedTextures=new Set([...(this.marineDetails?.ownedTextures??[]),...(this.mossTexture?.ownedTextures??[])]);
+    const managedTextures=new Set([...(this.marineDetails?.ownedTextures??[]),...(this.mossTexture?.ownedTextures??[]),...(this.sulfurMaterialDetail?.owned??[]),...(this.spiresStoneDetail?.ownedTextures??[]),...(this.arcticReferenceMaterials?.ownedTextures??[])]);
+    this.arcticReferenceMaterials?.dispose();this.arcticReferenceMaterials=null;
+    this.spiresStoneDetail?.dispose();this.spiresStoneDetail=null;
+    this.sulfurMaterialDetail?.dispose();this.sulfurMaterialDetail=null;
+    for(const name of ['sulfurArches','sulfurConceptDecor','sulfurArchWater']){this[name]?.dispose();this[name]=null;}
     this.mossTexture?.dispose();this.mossTexture=null;
     this.marineDetails?.dispose();this.marineDetails=null;
     this.jellyfishSpires?.dispose();this.jellyfishSpires=null;
     this.gravelPebbles?.dispose();this.gravelPebbles=null;
+    this.referenceGroundDetail?.dispose();this.referenceGroundDetail=null;
     this.spiresGrowth?.dispose();this.spiresGrowth=null;
     this.staticRenderDistance?.dispose();this.instanceRenderDistance?.dispose();
     for (const name of ["rescueDrone", "cliffwings", "heldItems", "playerBody", "snowFootprints", "salvage", "playerBases", "driftIce", "worldRocks", "worldBarnacles", "spiresSubmarine", "saltCave", "caveWorms", "sandWorms", "sulfurLizards", "flowerSlugs", "sulfuric", "crobanMango", "basinMerchCargo", "largeGlacierWreck", "copperCargo", "basinDetails", "woodlons", "basinCaves", "penguinIslandNests", "penguinEggs", "penguins", "hogwongs", "wildlifeBroods", "tundra", "redFish", "tuskjawSharks", "oceanHunters", "voidFish", "frostHounds", "arcticGardens", "jellyfish", "conceptSky", "forest", "treeStalkers", "seaweed", "plants", "underwaterFx", "crabColony", "fauna", "squids", "flora", "blizzard"]) {

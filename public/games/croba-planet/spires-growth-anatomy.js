@@ -27,7 +27,7 @@ export function createSpiresMarinePlantGeometry() {
 }
 
 /** Emission lives on the moss surface; it adds no light, halo or transparency. */
-export function createSpiresGrowthMaterial(kind, time) {
+export function createSpiresGrowthMaterial(kind, time, {conforming=false}={}) {
   const moss = kind !== 'plant';
   const material = new THREE.MeshStandardMaterial({ name: `spires-${kind}`, color: 0xffffff,
     vertexColors: true, roughness: .94, metalness: 0, side: THREE.DoubleSide,
@@ -38,16 +38,16 @@ export function createSpiresGrowthMaterial(kind, time) {
     shader.vertexShader = 'uniform float spiresGrowthTime; attribute float plantGlow; varying float vSpiresGlow;\n'
       + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vSpiresGlow = plantGlow;
-      float phase = spiresGrowthTime * .65 + instanceMatrix[3].x * .31 + instanceMatrix[3].z * .19;
+      ${conforming?'':`float phase = spiresGrowthTime * .65 + instanceMatrix[3].x * .31 + instanceMatrix[3].z * .19;
       float bend = ${moss ? 'clamp(position.y - .12, 0., .15)' : 'position.y * position.y'};
       transformed.x += sin(phase) * bend * ${moss ? '.05' : '.045'};
-      transformed.z += cos(phase * .83) * bend * ${moss ? '.04' : '.035'};`);
+      transformed.z += cos(phase * .83) * bend * ${moss ? '.04' : '.035'};`}`);
     shader.fragmentShader = 'varying float vSpiresGlow;\n' + shader.fragmentShader
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${moss
         ? '.035 + pow(clamp(vSpiresGlow, 0., 1.), 1.5) * .65'
         : '.55 + vSpiresGlow * .45'};`);
   };
-  material.customProgramCacheKey = () => `spires-${kind}-growth-v2`;
+  material.customProgramCacheKey = () => `spires-${kind}-growth-v2${conforming?'|stone-fitted':''}`;
   if(moss){applyMossSurface(material,{strength:1,emissionDetail:.35});applyMossFuzz(material);}
   return material;
 }

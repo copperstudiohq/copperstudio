@@ -1,6 +1,7 @@
 /** Shared physical pixels for the playable worm. Rendering, contacts and repair use this same grid. */
 import { wormSkin } from './worm-cosmetics.js';
 
+export const WORM_MAX_SEGMENTS = 100;
 const SIZE = 5.6, GRID = 6;
 export const wormBodyScale = player => Number.isFinite(player?.scale) && player.scale > 0 ? player.scale : 1;
 export const wormBodyFacing = player => player?.facing === -1 || player?.facing === 1 ? player.facing

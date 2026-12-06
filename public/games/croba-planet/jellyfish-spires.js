@@ -73,42 +73,43 @@ function closestTriangle(p, vertices, a, b, c, out) {
   out[0]=ax+abx*u+acx*v;out[1]=ay+aby*u+acy*v;out[2]=az+abz*u+acz*v;
 }
 
-/** Sphere against the actual convex spire faces, including edges and buried
- * centers. AABB gates avoid triangle work for normal open-water queries.
- * @returns {{id:string,kind:string,normal:{x:number,y:number,z:number},penetration:number,point:{x:number,y:number,z:number}}|null}
- */
-export function getJellyfishSpiresCollision(point, radius = 0) {
-  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z)
-    || !Number.isFinite(radius) || radius < 0) return null;
+/** Point containment uses the closed convex subsolids; nearest contact uses
+ * only the visible external union, so a cleft never becomes an invisible hull. */
+function insideSpire(spire,point){
+  for(const solid of spire.solids??[spire]){
+    const b=solid.bounds;
+    if(point.x<b.minX-1e-7||point.x>b.maxX+1e-7||point.y<b.minY-1e-7||point.y>b.maxY+1e-7||point.z<b.minZ-1e-7||point.z>b.maxZ+1e-7)continue;
+    let inside=true;
+    for(let f=0;f<solid.indices.length;f+=3){const a=solid.indices[f]*3,n=solid.normals,p=solid.vertices;
+      if(n[f]*(point.x-p[a])+n[f+1]*(point.y-p[a+1])+n[f+2]*(point.z-p[a+2])>1e-7){inside=false;break;}}
+    if(inside)return true;
+  }
+  return false;
+}
+
+/** Sphere against true external compound rock faces, including edges and
+ * undercut benches. Buried centers retain a non-downward safe escape. */
+export function getJellyfishSpiresCollision(point,radius=0){
+  if(!point||![point.x,point.y,point.z,radius].every(Number.isFinite)||radius<0)return null;
   let result=null;
   for(const spire of SPIRES){
-    const bounds=spire.bounds;
-    if(point.x+radius<bounds.minX||point.x-radius>bounds.maxX||point.y+radius<bounds.minY||point.y-radius>bounds.maxY
-      ||point.z+radius<bounds.minZ||point.z-radius>bounds.maxZ)continue;
-    const p=spire.vertices,n=spire.normals,indices=spire.indices;
-    let maximum=-Infinity,face=0,exposedMaximum=-Infinity,exposedFace=0;
-    for(let f=0;f<indices.length;f+=3){const a=indices[f]*3;
-      const distance=n[f]*(point.x-p[a])+n[f+1]*(point.y-p[a+1])+n[f+2]*(point.z-p[a+2]);
-      if(distance>maximum){maximum=distance;face=f;}
-      if(n[f+2]>=0&&distance>exposedMaximum){exposedMaximum=distance;exposedFace=f;}
+    const b=spire.bounds;
+    if(point.x+radius<b.minX||point.x-radius>b.maxX||point.y+radius<b.minY||point.y-radius>b.maxY||point.z+radius<b.minZ||point.z-radius>b.maxZ)continue;
+    const inside=insideSpire(spire,point),p=spire.vertices,n=spire.normals,indices=spire.indices;
+    let best=Infinity,face=0,px,py,pz;
+    for(let f=0;f<indices.length;f+=3){
+      if(inside&&n[f+2]<-1e-8)continue;
+      closestTriangle(point,p,indices[f]*3,indices[f+1]*3,indices[f+2]*3,nearest);
+      // The nearest point on an upward-facing triangle can still be its lower
+      // edge. Embedded recovery must choose an actual non-downward exit too.
+      if(inside&&nearest[2]<point.z-1e-8)continue;
+      const distance=(point.x-nearest[0])**2+(point.y-nearest[1])**2+(point.z-nearest[2])**2;
+      if(distance<best){best=distance;face=f;px=nearest[0];py=nearest[1];pz=nearest[2];}
     }
-    if(maximum>radius)continue;
-    // The bottom cap and lower buttress undersides are buried in the floor.
-    // Only embedded centers use a non-downward escape; ordinary contacts keep
-    // their real face normals, including overhangs approached from outside.
-    if(maximum<=0&&n[face+2]<0){maximum=exposedMaximum;face=exposedFace;}
-    let nx=n[face],ny=n[face+1],nz=n[face+2],penetration,px,py,pz;
-    if(maximum<=0){penetration=radius-maximum;px=point.x-nx*maximum;py=point.y-ny*maximum;pz=point.z-nz*maximum;}
-    else {
-      let best=Infinity;
-      for(let f=0;f<indices.length;f+=3){
-        closestTriangle(point,p,indices[f]*3,indices[f+1]*3,indices[f+2]*3,nearest);
-        const distance=(point.x-nearest[0])**2+(point.y-nearest[1])**2+(point.z-nearest[2])**2;
-        if(distance<best){best=distance;px=nearest[0];py=nearest[1];pz=nearest[2];}
-      }
-      const gap=Math.sqrt(best);if(gap>=radius)continue;
-      penetration=radius-gap;if(gap>1e-9){nx=(point.x-px)/gap;ny=(point.y-py)/gap;nz=(point.z-pz)/gap;}
-    }
+    const gap=Math.sqrt(best);if(!inside&&gap>=radius||!Number.isFinite(gap))continue;
+    const penetration=inside?radius+gap:radius-gap;
+    let nx=n[face],ny=n[face+1],nz=n[face+2];
+    if(gap>1e-9){const sign=inside?-1:1;nx=(point.x-px)/gap*sign;ny=(point.y-py)/gap*sign;nz=(point.z-pz)/gap*sign;}
     if(penetration>0&&(!result||penetration>result.penetration))result={id:spire.id,kind:'jellyfish-spire',normal:{x:nx,y:ny,z:nz},penetration,point:{x:px,y:py,z:pz}};
   }
   return result;

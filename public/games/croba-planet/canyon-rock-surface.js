@@ -43,13 +43,19 @@ export function addCanyonSurfaceMask(geometry) {
   const position=geometry?.attributes?.position;
   if(!geometry?.isBufferGeometry||!position||position.itemSize!==3)
     throw new TypeError('Canyon finish needs an existing XYZ BufferGeometry.');
-  const blend=new Uint8Array(position.count),recess=new Uint8Array(position.count);
+  const blend=new Uint8Array(position.count),recess=new Uint8Array(position.count),kelp=new Uint8Array(position.count);
   for(let i=0;i<position.count;i++){
-    const site=canyonSurfaceAt(position.getX(i)*25,position.getZ(i)*25);
+    const x=position.getX(i)*25,y=position.getZ(i)*25,site=canyonSurfaceAt(x,y);
     blend[i]=Math.round(site.blend*255);recess[i]=Math.round(site.recess*255);
+    for(const patch of KELP_SEABED_PATCHES)if(contains(patch.grid,x,y)){
+      const g=patch.grid,edge=Math.min(x-g.minX,g.maxX-x,y-g.minY,g.maxY-y);
+      kelp[i]=Math.round(255*smooth(0,115,edge));
+      break;
+    }
   }
   geometry.setAttribute('canyonBlend',new THREE.BufferAttribute(blend,1,true));
   geometry.setAttribute('canyonRecess',new THREE.BufferAttribute(recess,1,true));
+  geometry.setAttribute('kelpCanyon',new THREE.BufferAttribute(kelp,1,true));
   return geometry;
 }
 
@@ -76,22 +82,29 @@ float canyonNoise(vec2 p){
  * Scalar mineral/crevice shading and additive normal relief share the existing
  * draw. Flat canyon bottoms retain their exact caller-supplied sand finish.
  */
-export function applyCanyonRockSurface(material) {
+export function applyCanyonRockSurface(material,kelpMaps) {
   if(!material?.isMeshStandardMaterial)return material;
   if(material.userData.canyonRockSurface)return material;
   const previous=material.onBeforeCompile.bind(material),cache=material.customProgramCacheKey.bind(material);
   material.onBeforeCompile=shader=>{
     previous(shader);
+    if(kelpMaps)shader.uniforms.kelpCanyonColor=kelpMaps.color;
     shader.vertexShader=`attribute float canyonBlend;attribute float canyonRecess;
-      varying vec3 vCanyonWorld;varying vec2 vCanyonMask;\n${shader.vertexShader}`
+      varying vec3 vCanyonWorld;varying vec2 vCanyonMask;
+      ${kelpMaps?'attribute float kelpCanyon;varying float vKelpCanyon;':''}\n${shader.vertexShader}`
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vec4 canyonPosition=vec4(transformed,1.);
         #ifdef USE_INSTANCING
           canyonPosition=instanceMatrix*canyonPosition;
         #endif
         vCanyonWorld=(modelMatrix*canyonPosition).xyz;
-        vCanyonMask=vec2(canyonBlend,canyonRecess);`);
-    shader.fragmentShader=`${DECLARATIONS}\n${shader.fragmentShader}`
+        vCanyonMask=vec2(canyonBlend,canyonRecess);${kelpMaps?'vKelpCanyon=kelpCanyon;':''}`);
+    shader.fragmentShader=`${DECLARATIONS}
+      ${kelpMaps?`uniform sampler2D kelpCanyonColor;varying float vKelpCanyon;
+      // The Arctic finish also installs the shared atlas helper on this mesh.
+      vec2 kelpAtlasUv(vec2 uv,float tile){
+        return vec2(mod(tile,2.),floor(tile*.5))*.5+(vec2(4.)+fract(uv)*504.)/1024.;
+      }`:''}\n${shader.fragmentShader}`
       // Enhance the completed base texture and normals before physical lighting.
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
         vec3 canyonDx=dFdx(vCanyonWorld),canyonDy=dFdy(vCanyonWorld);
@@ -122,9 +135,22 @@ export function applyCanyonRockSurface(material) {
         vec3 canyonR1=cross(canyonDy,canyonGeom),canyonR2=cross(canyonGeom,canyonDx);
         float canyonDet=dot(canyonDx,canyonR1);
         vec3 canyonGradient=sign(canyonDet)*(dFdx(canyonHeight)*canyonR1+dFdy(canyonHeight)*canyonR2)/max(abs(canyonDet),.00001);
-        normal=normalize(normal-mat3(viewMatrix)*canyonGradient*canyonAmount);`);
+        normal=normalize(normal-mat3(viewMatrix)*canyonGradient*canyonAmount);
+        ${kelpMaps?`
+        float kelpRock=vKelpCanyon*canyonWet*smoothstep(.04,.44,1.-abs(canyonGeom.y));
+        if(kelpRock>.002){
+          vec2 uv=vec2(vCanyonWorld.x+vCanyonWorld.z*.65,vCanyonWorld.y)*.67;
+          vec2 gx=vec2(canyonDx.x+canyonDx.z*.65,canyonDx.y)*(.67*504./1024.);
+          vec2 gy=vec2(canyonDy.x+canyonDy.z*.65,canyonDy.y)*(.67*504./1024.);
+          vec3 mineralPhoto=textureGrad(kelpCanyonColor,kelpAtlasUv(uv,2.),gx,gy).rgb;
+          float mineral=dot(mineralPhoto,vec3(.2126,.7152,.0722));
+          float oxidation=canyonNoise(vCanyonWorld.xz*.19+vCanyonWorld.y*.14);
+          vec3 warmStone=mix(vec3(.24,.112,.040),vec3(.59,.273,.074),smoothstep(.15,.80,oxidation));
+          diffuseColor.rgb=mix(diffuseColor.rgb,warmStone*mix(.63,1.22,smoothstep(.02,.35,mineral)),kelpRock*.9);
+          roughnessFactor=mix(roughnessFactor,.88,kelpRock);
+        }`:''}`);
   };
-  material.customProgramCacheKey=()=>`${cache()}|reef-canyon-rock-v213-original-textures`;
+  material.customProgramCacheKey=()=>`${cache()}|reef-canyon-rock-v259:${Boolean(kelpMaps)}`;
   material.userData.canyonRockSurface=true;
   material.needsUpdate=true;return material;
 }

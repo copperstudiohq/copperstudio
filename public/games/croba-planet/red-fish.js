@@ -9,13 +9,12 @@ import { getForestCollision } from './forest-terrain.js';
 import { findIsopodSurfaceContact } from './isopod-surface.js';
 import { wreckBodyPenetration } from './wreck-collision.js';
 import { getIceSpikeCollision } from './ice-spikes.js';
-import { updateRedFishTendrils } from './red-fish-tendril-physics.js';
 import {getLifecycleScale} from './lifecycle-scale.js';
 
 /** @typedef {{id:string,x:number,y:number,z:number,homeX:number,homeY:number,homeZ:number,
  * heading:number,pitch?:number,seed:number,lengthMeters:number,variant:'small'|'large'|'gray'|'glow',
  * habitat:'starter'|'orange-grass-field'|'blue-ocean'|'shell-field',vx?:number,vy?:number,vz?:number,
- * squidHeldBy?:string,squidRespawnIn?:number,tendrilNodes?:import('./red-fish-tendril-physics.js').TendrilNode[][]}} RedFish */
+ * squidHeldBy?:string,squidRespawnIn?:number}} RedFish */
 
 const grass = ARCTIC_GARDEN_REGIONS.find(region => region.id === 'orange-grass-field');
 const states = new WeakMap(), iceLists = new WeakMap(), spikeIndexes = new WeakMap();
@@ -208,8 +207,7 @@ export function updateRedFish(world, delta) {
       state.distantAge%=RED_FISH_DISTANT_INTERVAL;
     }else state.distantAge=state.distantPhase;
     // Never catch up a large distant time debt: re-entering visible range takes
-    // only this normal physical step; the existing filament solver resumes nearby.
+    // only this normal physical step.
     steer(world,fish,state,dt);
-    updateRedFishTendrils(world,fish,dt);
   }
 }

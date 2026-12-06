@@ -4,7 +4,50 @@ import {SULFURIC_POND_LEVEL} from './sulfuric-pond-profile.js';
 import {createBackgroundSmokeTexture} from './background-smoke-texture.js';
 import {capRenderDistance} from './render-distance.js';
 
-/** Shared jets, surface rings, ballistic spray, boiling bubbles and soft mist.
+const FOAM_FUNCTIONS=`
+  uniform float geyserTime,geyserMotion;
+  varying vec2 foamState;
+  float foamHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float foamNoise(vec2 p){
+    vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(foamHash(i),foamHash(i+vec2(1,0)),f.x),
+      mix(foamHash(i+vec2(0,1)),foamHash(i+vec2(1,1)),f.x),f.y);
+  }
+  float bubbleSkin(vec2 p){
+    vec2 cell=floor(p);
+    vec2 shift=vec2(foamHash(cell+7.3),foamHash(cell-2.7))-.5;
+    float radius=.17+.16*foamHash(cell+31.7);
+    float distanceToBubble=length(fract(p)-.5-shift*.28)-radius;
+    float aa=max(.02,length(fwidth(p))*.48);
+    float lip=1.-smoothstep(.02,.04+aa,abs(distanceToBubble));
+    float fill=1.-smoothstep(-.02,aa,distanceToBubble);
+    return mix(.28,lip*.80+fill*.20,1.-smoothstep(.48,1.3,aa));
+  }
+`;
+
+const FOAM_SURFACE=`
+  vec2 p=geyserLocal.xz;
+  float age=geyserTime*geyserMotion;
+  float power=foamState.x, seed=foamState.y;
+  vec2 flow=p+vec2(foamNoise(p*2.4+seed)-.5,foamNoise(p.yx*2.8-seed)-.5)*.24;
+  float radius=length(flow);
+  vec2 heading=flow/max(.05,radius);
+  vec2 advection=flow-heading*age*.19;
+  float islands=foamNoise(advection*5.1+seed*3.1);
+  float gaps=foamNoise(flow*3.9-age*.38+seed);
+  float wave=.5+.5*cos(radius*15.3-age*2.2+gaps*2.6);
+  float wakes=smoothstep(.72,.96,wave)*smoothstep(.30,.73,gaps)*power;
+  float center=(1.-smoothstep(.12,.67,radius))*smoothstep(.16,.65,islands);
+  float spray=smoothstep(.58,.85,islands)*(1.-smoothstep(.63,1.06,radius));
+  float pockets=smoothstep(.32,.68,islands);
+  float bubbles=bubbleSkin(advection*12.7+seed)*.72+bubbleSkin(advection*24.3-seed)*.28;
+  float coverage=(.86*center+wakes*.80+spray*.62)*(.24+.76*pockets);
+  float edge=1.-smoothstep(.87,1.03,length(p));
+  diffuseColor.rgb*=mix(vec3(.78,.89,.82),vec3(1.,1.,.96),clamp(bubbles+.40*center,0.,1.));
+  diffuseColor.a*=edge*clamp(coverage*(.34+1.25*bubbles),0.,1.);
+`;
+
+/** Shared jets, surface foam, ballistic spray, boiling bubbles and soft mist.
  * Only two uniforms change per frame; no CPU particles, lights or post effects. */
 export class SulfuricGeyserRenderer{
   constructor(){
@@ -24,6 +67,7 @@ export class SulfuricGeyserRenderer{
       material.onBeforeCompile=shader=>{
         shader.uniforms.geyserTime=this.time;shader.uniforms.geyserMotion=this.motion;
         shader.vertexShader=`uniform float geyserTime,geyserMotion;attribute float geyserSlot,geyserSeed;varying float geyserAlpha;varying vec3 geyserLocal;
+          ${kind==='foam'?'varying vec2 foamState;':''}
           float eruption(float slot){float t=mod(geyserTime+mod(slot,3.)*8.,24.);return smoothstep(2.,3.,t)*(1.-smoothstep(6.,7.5,t));}\n${shader.vertexShader}`
           .replace('#include <begin_vertex>',`#include <begin_vertex>
             float clock=geyserTime*geyserMotion,power=eruption(geyserSlot),height=8.5+mod(geyserSlot,3.)*1.5;
@@ -36,9 +80,9 @@ export class SulfuricGeyserRenderer{
               transformed.xz+=vec2(cos(angle),sin(angle))*(.13+h*h*.50*geyserMotion);
               transformed.xz+=vec2(sin(h*17.-clock*5.+angle),cos(h*21.-clock*6.+angle))*.11*h*geyserMotion;
               geyserAlpha=power*(1.-smoothstep(.65,1.,h));`
-            :kind==='foam'?`float ring=fract(geyserTime*.32*geyserMotion+geyserSeed);
-              transformed.xz*=.30+ring*2.8;transformed.y+=.012*sin(ring*24.);
-              geyserAlpha=(1.-ring)*(.20+.8*power);`
+            :kind==='foam'?`transformed.xz*=mix(1.7,3.05,power);
+              foamState=vec2(power,geyserSlot*1.73);
+              geyserAlpha=.42+.58*power;`
             :kind==='spray'?`float flight=fract(clock*(.36+geyserSeed*.08)+geyserSeed);
               float angle=geyserSeed*94.2478;
               transformed*=.6+geyserSeed*.9;transformed.y*=1.5;
@@ -62,18 +106,18 @@ export class SulfuricGeyserRenderer{
           mvPosition.xy+=position.xy*(1.1+lift*2.5+power*1.3*geyserMotion);
           geyserAlpha=sin(lift*3.14159)*(.25+.5*power*geyserMotion);
           gl_Position=projectionMatrix*mvPosition;`);
-        shader.fragmentShader=`varying float geyserAlpha;varying vec3 geyserLocal;\n${shader.fragmentShader}`
+        shader.fragmentShader=`varying float geyserAlpha;varying vec3 geyserLocal;\n${kind==='foam'?FOAM_FUNCTIONS:''}\n${shader.fragmentShader}`
           .replace('#include <color_fragment>',`#include <color_fragment>
             diffuseColor.a*=geyserAlpha;
             ${kind==='column'?'diffuseColor.a*=.45+.55*smoothstep(-.6,.6,sin(geyserLocal.y*84.+geyserLocal.x*31.));':''}
-            ${kind==='foam'?'diffuseColor.a*=.4+.6*smoothstep(-.4,.4,sin(geyserLocal.x*11.+geyserLocal.z*15.));':''}`);
+            ${kind==='foam'?FOAM_SURFACE:''}`);
       };
-      material.customProgramCacheKey=()=>`sulfur-geyser-${kind}-v2`;
+      material.customProgramCacheKey=()=>`sulfur-geyser-${kind}-v3`;
       const mesh=new THREE.InstancedMesh(geometry,material,count);mesh.name=`geyser-${kind}`;
       const perPond=count/SULFURIC_POOLS.length;
       for(let i=0;i<count;i++){
         const slot=Math.floor(i/perPond),[x,y]=SULFURIC_POOLS[slot];slots[i]=slot;seeds[i]=(i%perPond)/perPond;
-        transform.position.set(x/25,SULFURIC_POND_LEVEL/25+.018,y/25);transform.rotation.set(0,0,0);transform.scale.set(1,1,1);
+        transform.position.set(x/25,SULFURIC_POND_LEVEL/25+(kind==='foam'?.04:.018),y/25);transform.rotation.set(0,0,0);transform.scale.set(1,1,1);
         transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
       }
       mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.boundingSphere.radius+=14;
@@ -82,7 +126,7 @@ export class SulfuricGeyserRenderer{
     };
     const ponds=SULFURIC_POOLS.length;
     build('column',new THREE.CylinderGeometry(1,1,1,6,18,true).translate(0,.5,0),ponds*7,0xeaf9f3,.82);
-    build('foam',new THREE.TorusGeometry(1,.018,4,40).rotateX(-Math.PI/2),ponds*6,0xf2f4dc,.58);
+    build('foam',new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),ponds,0xf3f7df,.94);
     build('spray',new THREE.SphereGeometry(.035,6,4),ponds*48,0xf3faf4,.83);
     build('bubbles',new THREE.SphereGeometry(.08,8,4),ponds*18,0xe6f0cf,.52);
     build('mist',new THREE.PlaneGeometry(1,1),ponds*8,0xfff9e8,.36);

@@ -13,11 +13,15 @@ const HEIGHT=32,TAU=Math.PI*2;
  */
 export function surfaceKelpGeometry(variant=0,detail=true){
  const mesh=new PlantMesh(),point=(x,y,z)=>new THREE.Vector3(x,y,z);
- const base=new THREE.Color(0x184d75),tip=new THREE.Color(0x67b0ce),tint=new THREE.Color();
- const stems=3,segments=detail?14:6,levels=detail?24:12,frondSections=[];let bladderNodes=0;
+ const base=new THREE.Color(0x174475),tip=new THREE.Color(0x599ac4),tint=new THREE.Color();
+ const stems=3,segments=detail?14:5,levels=detail?24:12,frondSections=[];let bladderNodes=0;
  // Six-point, eight-face bladders retain a closed round-volume silhouette at
  // distance, without adding a draw or hundreds of tiny far-detail triangles.
  const bladder=(center,radius)=>{
+  if(detail){
+   mesh.ellipsoid(center,new THREE.Vector3(radius,radius*1.25,radius),0x588fb4,{segments:6,rings:3});
+   bladderNodes++;return;
+  }
   const start=mesh.positions.length/3,color=new THREE.Color(0x629daf);
   for(const[x,y,z]of[[0,1.25,0],[1,0,0],[0,0,1],[-1,0,0],[0,0,-1],[0,-1.25,0]]){
    mesh.positions.push(center.x+x*radius,center.y+y*radius,center.z+z*radius);
@@ -27,21 +31,28 @@ export function surfaceKelpGeometry(variant=0,detail=true){
    mesh.indices.push(start+a,start+b,start+c);
   bladderNodes++;
  };
- for(let root=0;root<(detail?6:5);root++){
+ // A common holdfast connects all three stipes and buries its lower ring.
+ mesh.tube([point(0,-.18,0),point(0,.068,0),point(0,.21,0)],
+  [.17,.15,.046],0x25445d,detail?7:5);
+ for(let root=0;root<(detail?6:4);root++){
   const angle=root*2.39996+variant;
-  mesh.tube([point(0,.04,0),point(Math.cos(angle)*.17,.015,Math.sin(angle)*.17),point(Math.cos(angle)*.35,0,Math.sin(angle)*.35)],
-   [.035,.022,.002],0x285772,detail?5:4);
+  const dx=Math.cos(angle),dz=Math.sin(angle);
+  mesh.tube([point(0,.16,0),point(dx*.13,.09,dz*.13),point(dx*.25,.025,dz*.25),point(dx*.39,-.035,dz*.39)],
+   [.057,.039,.023,.002],0x25445d,detail?5:3);
  }
  for(let stem=0;stem<stems;stem++){
   // Independent stem seeds keep the near/far trunks aligned even though
   // nearby plants carry twice as many growth nodes and fronds.
   const random=plantRandom(0x51face+variant*919+stem*7349);
-  const phase=random()*TAU,height=HEIGHT-(stem===0?0:random()*.45),offset=(stem-1)*.11;
-  const at=f=>point(offset+Math.sin(f*4.1+phase)*.23*f,f*height+.025,
-   Math.cos(f*3.6+phase)*.25*f);
+  const phase=random()*TAU,height=HEIGHT-(stem===0?0:random()*.45),offset=(stem-1)*.10;
+  const at=f=>{
+   const branch=1-Math.exp(-f*13),sway=.56*branch+.44*f;
+   return point(offset+Math.sin(f*4.1+phase)*.23*sway,f*height+.025,
+    Math.cos(f*3.6+phase)*.25*sway);
+  };
   const path=Array.from({length:segments+1},(_,i)=>at(i/segments));
   const stemUV=mesh.uvs.length;
-  mesh.tube(path,path.map((_,i)=>.068*(1-i/segments*.65)),0x28638a,detail?6:4);
+  mesh.tube(path,path.map((_,i)=>.068*(1-i/segments*.65)),0x215784,detail?6:4);
   for(let i=stemUV+1;i<mesh.uvs.length;i+=2)mesh.uvs[i]*=height/2;
   for(let level=0;level<levels;level++){
    const fraction=.045+level/(levels-1)*.94+(level&&level<levels-1?(random()-.5)*.013:0),root=at(fraction);
@@ -50,7 +61,7 @@ export function surfaceKelpGeometry(variant=0,detail=true){
    const axis=end.clone().sub(root),across=point(-axis.z,0,axis.x).normalize(),normal=new THREE.Vector3().crossVectors(across,axis).normalize();
    const width=.13+random()*.075,wave=phase+level*.79;
    const start=mesh.positions.length/3;
-   mesh.grid(detail?4:3,detail?4:2,(u,v)=>{
+   mesh.grid(detail?4:3,detail?3:2,(u,v)=>{
     const cross=v*2-1,envelope=Math.sin(u*Math.PI)**.76;
     const edge=1+.13*Math.sin(u*TAU*2.3+wave)*Math.abs(cross)**3;
     return root.clone().addScaledVector(axis,u)
@@ -62,12 +73,14 @@ export function surfaceKelpGeometry(variant=0,detail=true){
     tint.copy(base).lerp(tip,.18+u*.64).multiplyScalar(.89+.07*midrib+.04*veins);return tint.getHex();
    });
    frondSections.push({start,count:mesh.positions.length/3-start});
-   if(level%3===2)bladder(root.clone().add(point(Math.cos(angle)*.052,.018,Math.sin(angle)*.052)),.053);
+   if(level%3===2)bladder(root.clone().add(point(Math.cos(angle)*.082,.041,Math.sin(angle)*.082)),.063);
   }
   const crown=at(.992);
   mesh.ellipsoid(crown,new THREE.Vector3(.060,.075,.060),0x66a8be,{segments:detail?6:4,rings:detail?4:2});
  }
- const geometry=mesh.geometry();geometry.name=`surface-blue-kelp-${variant}-${detail?'high':'low'}`;
+ const geometry=mesh.geometry({normalizeHeight:false});
+ geometry.scale(1,1/geometry.boundingBox.max.y,1);
+ geometry.name=`surface-blue-kelp-${variant}-${detail?'high':'low'}`;
  geometry.userData={surfaceKelp:true,stipes:stems,fronds:stems*levels,frondSections,canonicalHeightMeters:HEIGHT,
   bladderNodes,raisedMidribs:true,wavyFrondEdges:true,irregularNodes:true};
  return geometry;

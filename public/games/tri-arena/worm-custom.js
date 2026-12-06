@@ -1,5 +1,9 @@
 import { WORM_BOSS_CATALOG } from './worm-bosses.js';
+import { WORM_ENEMY_CATALOG } from './worm-enemies.js';
 import { WORM_UPGRADE_CATALOG } from './worm-upgrades.js';
+import { WORM_MAX_SEGMENTS } from './worm-body.js';
+
+export { WORM_MAX_SEGMENTS as WORM_CUSTOM_MAX_SEGMENTS } from './worm-body.js';
 
 export const WORM_CUSTOM_WAVE_COUNT = 5;
 export const WORM_CUSTOM_MAX_COUNT = 99;
@@ -10,6 +14,7 @@ export const WORM_CUSTOM_ENEMIES = Object.freeze([
   { id: 'robot', name: 'Copper Robot' }, { id: 'gunner', name: 'Copper Gunner' },
   { id: 'tank', name: 'Copper Tank' }, { id: 'bomber', name: 'Copper Bomber' },
   { id: 'copper-drill-hound', name: 'Copper Drill Hound' }, { id: 'repair-drone', name: 'Repair Drone' },
+  ...WORM_ENEMY_CATALOG.map(({ id, name }) => ({ id, name, boss: false })),
   ...WORM_BOSS_CATALOG.map(({ id, name }) => ({ id, name, boss: true })),
 ].map(entry => Object.freeze({ boss: false, ...entry })));
 const ENEMIES = new Set(WORM_CUSTOM_ENEMIES.map(entry => entry.id));
@@ -30,6 +35,10 @@ export function validateWormCustomSetup(value) {
   if (!record(value)) throw new TypeError('Custom mode needs a five-wave setup.');
   const name = typeof value.name === 'string' ? value.name.replace(/[\p{Cc}\p{Cf}]/gu, '').trim() : '';
   if (!name || [...name].length > 40) throw new RangeError('Give your wave set a name between 1 and 40 characters.');
+  const segments = Object.hasOwn(value, 'segments') ? value.segments : 12;
+  if (!Number.isSafeInteger(segments) || segments < 1 || segments > WORM_MAX_SEGMENTS) {
+    throw new RangeError(`Starting segments must be a whole number from 1 to ${WORM_MAX_SEGMENTS}.`);
+  }
   if (!Array.isArray(value.waves) || value.waves.length !== WORM_CUSTOM_WAVE_COUNT) {
     throw new RangeError('A Custom run must contain exactly five waves.');
   }
@@ -59,7 +68,7 @@ export function validateWormCustomSetup(value) {
     }
     return [id, level];
   }));
-  return { name, waves, upgrades };
+  return { name, waves, upgrades, segments };
 }
 
 function requireStorage(storage) {

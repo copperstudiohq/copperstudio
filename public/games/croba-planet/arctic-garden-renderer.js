@@ -5,6 +5,8 @@ import { createBotanicalMaterial } from './plant-renderer.js';
 import { createPlantSurfaceMaps } from './plant-surfaces.js';
 import { updateInstancedWindBounds } from './render-visibility.js';
 import {capRenderDistance} from './render-distance.js';
+import {uploadAttributePrefix} from './dynamic-attribute-upload.js';
+import {getArcticGarden} from './arctic-gardens.js';
 
 /** Ribbed, curling seagrass blades with dark basal sheaths and amber tips. */
 export function orangeGrassGeometry(variant = 0, detail = true) {
@@ -50,13 +52,22 @@ export class ArcticGardenRenderer {
       material.roughness=kind==='kelp' ? .64 : .82;
       this.materials.push(material);
       for (const variant of [0,1]) {
-        const entries=(world.arcticGardens?.[kind]??[]).filter(p=>p.variant===variant).map(p=>{
+        const entries=[];
+        for(const p of world.arcticGardens?.[kind]??[]){
+          if(p.variant!==variant)continue;
           if (![p.x,p.y,p.z,p.width,p.height,p.heading].every(Number.isFinite)||p.width<=0||p.height<=0)
             throw new TypeError(`Invalid Arctic garden plant: ${p.id??'unnamed'}`);
+          let growth=1;
+          if(kind==='grass'){
+            const blend=getArcticGarden(p.x,p.y)?.blend??0;
+            const seed=plantRandom(Math.imul(Math.round(p.x*8),374761393)^Math.imul(Math.round(p.y*8),668265263))();
+            if(seed>blend)continue;
+            growth=.48+.52*Math.sqrt(blend);
+          }
           transform.position.set(p.x/25,p.z/25,p.y/25);transform.rotation.set(0,p.heading,0);
-          transform.scale.set(p.width/25,p.height/25,p.width/25);transform.updateMatrix();
-          return {id:p.id,position:transform.position.clone(),matrix:transform.matrix.clone()};
-        });
+          transform.scale.set(p.width*growth/25,p.height*growth/25,p.width*growth/25);transform.updateMatrix();
+          entries.push({id:p.id,rockId:p.rockId,position:transform.position.clone(),matrix:transform.matrix.clone()});
+        }
         const batch={kind,entries};
         for (const [level,detail] of [['high',true],['low',false]]) {
           const geometry=kind==='grass'?orangeGrassGeometry(variant,detail):surfaceKelpGeometry(variant,detail);
@@ -88,13 +99,16 @@ export class ArcticGardenRenderer {
     this.clock.value=reducedMotion||!Number.isFinite(time)?0:time;
     if(!camera)return;
     const mobile=Boolean(quality.mobile);this.far.value=capRenderDistance(quality,mobile?36:58);
-    if(this.lastCamera&&this.mobile===mobile&&this.cullRange===this.far.value&&camera.distanceToSquared(this.lastCamera)<.36)return;
-    this.lastCamera=camera.clone();this.mobile=mobile;this.cullRange=this.far.value;
+    const removedRocks=quality.removedRockIds;
+    if(this.lastCamera&&this.mobile===mobile&&this.cullRange===this.far.value&&
+       this.removedRocks===removedRocks&&camera.distanceToSquared(this.lastCamera)<.36)return;
+    this.lastCamera=camera.clone();this.mobile=mobile;this.cullRange=this.far.value;this.removedRocks=removedRocks;
     const thatch=this.thatchEntries.map(entry=>({entry,d:camera.distanceToSquared(entry.position)})).filter(p=>p.d<this.far.value**2).sort((a,b)=>a.d-b.d).slice(0,mobile?700:1600);
-    thatch.forEach(({entry},i)=>this.thatch.setMatrixAt(i,entry.matrix));this.thatch.count=thatch.length;this.thatch.visible=thatch.length>0;this.thatch.instanceMatrix.needsUpdate=true;if(thatch.length)this.thatch.computeBoundingSphere();
+    thatch.forEach(({entry},i)=>this.thatch.setMatrixAt(i,entry.matrix));this.thatch.count=thatch.length;this.thatch.visible=thatch.length>0;uploadAttributePrefix(this.thatch.instanceMatrix,thatch.length);if(thatch.length)this.thatch.computeBoundingSphere();
     for(const batch of this.batches) {
       const candidates=batch.entries.map(entry=>({entry,distance:batch.kind==='kelp'?entry.bounds.distanceToPoint(camera):camera.distanceTo(entry.position)}))
-        .filter(p=>p.distance<this.far.value).sort((a,b)=>a.distance-b.distance);
+        .filter(({entry,distance})=>distance<this.far.value&&(!entry.rockId||!removedRocks?.has(entry.rockId)))
+        .sort((a,b)=>a.distance-b.distance);
       let high=0,low=0;
       const highBudget=mobile?12:24,lowBudget=batch.kind==='grass'?(mobile?90:160):(mobile?45:100);
       for(const {entry,distance} of candidates) {
@@ -104,7 +118,7 @@ export class ArcticGardenRenderer {
         mesh.setMatrixAt(index,entry.matrix);
       }
       for(const [mesh,count] of [[batch.high,high],[batch.low,low]]) {
-        mesh.count=count;mesh.visible=count>0;mesh.instanceMatrix.needsUpdate=true;
+        mesh.count=count;mesh.visible=count>0;uploadAttributePrefix(mesh.instanceMatrix,count);
         const wind=batch.kind==='kelp'?SURFACE_KELP_WIND:.058;
         updateInstancedWindBounds(mesh,wind,wind);
       }

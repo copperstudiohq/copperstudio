@@ -1,5 +1,5 @@
 /** Literal, immutable marine gardens baked offline against exact floor and metal surfaces. */
-export const SPIRES_MARINE_GROWTH_GEOMETRY_SHA256 = '0195466dad9ad62cc1757090a3e92e01858f8eb40d19c14e332e1edcea4271c9';
+export const SPIRES_MARINE_GROWTH_GEOMETRY_SHA256 = '27ab3d7b0b2dbf2945c741b9101acbee95c0d2cfcfe0bb886f775a417ea37186';
 export const PREPARED_SPIRES_MARINE_GROWTH = Object.freeze([
   {"id":"seabed-moss-1","kind":"moss","source":"seabed","clusterId":"jelly-spire-0-garden-1","x":11171.876,"y":-5724.08742,"z":-3752.23752,"normal":[0.32116145,0.94636527,-0.03532841],"scale":[1.79,0.66,1.647],"angle":4.79993},
   {"id":"seabed-moss-2","kind":"moss","source":"seabed","clusterId":"jelly-spire-0-garden-1","x":11112.05242,"y":-5707.87999,"z":-3728.90471,"normal":[0.37379543,0.92686557,-0.03460047],"scale":[1.35,0.59,1.148],"angle":9.59985},

@@ -71,9 +71,10 @@ export function createOrangeBorderGeometry(borders){
   const addTriangle=(triangles,a,b,c)=>{triangles.push([a,b,c]);};
   for(const strip of strips){
     const {wall}=strip,left=nodes.get(key(wall,strip.start)),right=nodes.get(key(wall,strip.end));
+    const sulfur=wall.region==='sulfur';
     const length=Math.hypot(strip.end.x-strip.start.x,strip.end.y-strip.start.y)/SCALE;
     if(length<1e-6)throw new RangeError(`Orange border ${wall.id??'(unnamed)'} has a zero-length strip.`);
-    const steps=Math.max(1,Math.ceil(length/STEP_METERS)),sections=[];
+    const steps=Math.max(1,Math.ceil(length/(sulfur?3:STEP_METERS))),sections=[];
     for(let step=0;step<=steps;step++){
       const t=step/steps,node=step===0?left:step===steps?right:null;
       const x=node?node.point.x:lerp(strip.start.x,strip.end.x,t),y=node?node.point.y:lerp(strip.start.y,strip.end.y,t);
@@ -82,7 +83,14 @@ export function createOrangeBorderGeometry(borders){
       const protectedTop=node?node.protected:Math.max(lerp(left.protected,right.protected,t),protectedHeight(wall,x,y));
       const crest=node?node.crest:crestAt(x,y,high,low,protectedTop),rise=Math.max(.2,crest-protectedTop);
       const weather=.5+.5*Math.sin(x/SCALE*.09+y/SCALE*.07);
-      const profile=[[0,low],[0,crest-rise*(.24+weather*.025)],
+      const shoulder=.04*Math.sin(x/SCALE*.91-y/SCALE*.72);
+      const profile=sulfur?[
+        [0,low],[0,protectedTop],[.09,protectedTop+rise*.23],
+        [.18+shoulder,protectedTop+rise*.32],[.27+shoulder,protectedTop+rise*.35],
+        [.35+shoulder,protectedTop+rise*.61],[.48+shoulder,protectedTop+rise*.63],
+        [.55+shoulder,protectedTop+rise*.88],[.67,crest],
+        [.80,crest-rise*.015],[.92,crest-rise*.16],[1,crest-rise*.25],[1,low],
+      ]:[[0,low],[0,crest-rise*(.24+weather*.025)],
         [.055,crest-rise*.085],[.22,crest-rise*.018],[.5,crest],
         [.78,crest-rise*.025],[.945,crest-rise*.095],[1,crest-rise*.22],[1,low]];
       sections.push(profile.map(([across,height])=>[(x+(ox-x)*across)/SCALE,height,(y+(oy-y)*across)/SCALE]));
@@ -118,5 +126,5 @@ export function createOrangeBorderGeometry(borders){
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
   geometry.userData={ranges,sharedCrestEndpoints:[...nodes.values()].filter(node=>node.owners>1).length,
-    profileVertices:9,alongshoreStepMeters:STEP_METERS,climbableTriangles:cliff.positions.length/9};return geometry;
+    profileVertices:9,sulfurProfileVertices:13,alongshoreStepMeters:STEP_METERS,climbableTriangles:cliff.positions.length/9};return geometry;
 }

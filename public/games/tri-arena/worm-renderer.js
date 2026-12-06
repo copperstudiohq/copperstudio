@@ -200,12 +200,14 @@ export class WormRenderer {
   drawCells(actor, time) {
     const bounds = this.cellBounds(actor);
     if (!this.visible(actor.x, actor.y, Math.max(finite(actor.radius, 20), bounds.radius) + 8)) return;
+    // Enemy worm pixels already follow their segment poses in world-space offsets.
+    const facing = actor.enemyWorm === true ? 1 : actor.facing === -1 ? -1 : 1;
     const ctx = this.context, flying = actor.type === 'bomber' || actor.hover > 0;
     const floor = this.terrain ? terrainSupportY(this.terrain, actor.x, actor.y) : wormTerrainHeightAt(actor.x);
     if (this.visible(actor.x, floor, Math.min(100, finite(actor.radius, 20)))) {
       this.drawShadow(actor.x, flying ? floor : actor.y, Math.max(14, Math.min(100, finite(actor.radius, 20))), flying ? .12 : .28);
     }
-    ctx.save(); ctx.translate(actor.x, actor.y); ctx.scale(actor.facing === -1 ? -1 : 1, 1);
+    ctx.save(); ctx.translate(actor.x, actor.y); ctx.scale(facing, 1);
     if (flying && actor.cells?.some(cell => cell.active !== false && cell.hp > 0 && cell.part === 'weapon')) {
       ctx.fillStyle = time % .1 < .05 ? COLORS.cyan : '#4eb5bd';
       ctx.fillRect(-28 - (Math.floor(time * 15) % 2) * 4, -8, 9, 4);
@@ -213,7 +215,7 @@ export class WormRenderer {
     for (const cell of actor.cells || []) {
       if (cell.active === false || !(cell.hp > 0)) continue;
       const size = finite(cell.size, CELL), half = size / 2;
-      if (!this.visible(actor.x + cell.x * (actor.facing === -1 ? -1 : 1), actor.y + cell.y, size)) continue;
+      if (!this.visible(actor.x + cell.x * facing, actor.y + cell.y, size)) continue;
       const color = typeof cell.color === 'string' ? cell.color : COLORS.copper;
       ctx.fillStyle = color;
       ctx.fillRect(cell.x - half, cell.y - half, size, size);
@@ -244,10 +246,10 @@ export class WormRenderer {
     }
   }
 
-  /** Cache conservative profile bounds outside simulation state; removed pixels cannot cause culling errors. */
+  /** Rigid profiles can cache bounds; bending enemy worms change offsets without replacing their cells. */
   cellBounds(actor) {
     let bounds = this.actorBounds.get(actor);
-    if (bounds?.cells === actor.cells) return bounds;
+    if (actor.enemyWorm !== true && bounds?.cells === actor.cells) return bounds;
     let left = 0, right = 0, top = 0, bottom = 0;
     for (const cell of actor.cells || []) {
       const half = finite(cell.size, CELL) / 2;

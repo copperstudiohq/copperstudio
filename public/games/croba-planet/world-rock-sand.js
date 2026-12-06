@@ -64,12 +64,14 @@ function localPoint(rock,point){
  return{x:(dx*c-dy*s)/rock.rx,y:(dx*s+dy*c)/rock.ry};
 }
 
-function sandEligible(rock){return rock.habitat==='marine'&&rock.size==='boulder';}
+function sandEligible(rock){
+ return rock.habitat==='marine'&&rock.size==='boulder'&&rock.finish!=='kelp'&&rock.finish!=='spires';
+}
 function inSand(rock,x,y){
  const local=localPoint(rock,{x,y});return surfaceFor(rock).planes.every(p=>p.nx*local.x+p.ny*local.y<=p.d+EPS);
 }
 
-/** Matching sand support for offline plant authoring. The 6 mm lifted facet
+/** Matching sand support for plant roots. The 6 mm lifted facet
  * and irregular cover boundary are exactly the ones drawn by the merged mesh.
  * @returns {{z:number,normal:{x:number,y:number,z:number}}|null}
  */

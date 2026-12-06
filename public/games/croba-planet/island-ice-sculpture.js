@@ -9,7 +9,7 @@ const CREASE_COSINE=Math.cos(70*Math.PI/180);
 /** Fixed-detail, device-independent melt pockets and rolled calving lips.
  * Positions are local render metres, Y up. Top and bottom keep the literal
  * outline; every other point stays inside the same physical ice section.
- * Ten rings and at most eight columns per old edge bound the body to 152
+ * Twelve rings and at most eight columns per old edge bound the body to184
  * triangles per edge, including its existing separately emitted bottom cap.
  */
 export function createSculptedIslandSections(floe,vertices){
@@ -19,9 +19,9 @@ export function createSculptedIslandSections(floe,vertices){
   const depthUnits=getIceDepth(floe),depth=depthUnits/25,seed=floe.seed??0;
   const rimHeights=Array.isArray(floe.rimHeights)&&floe.rimHeights.length===vertices.length
     &&floe.rimHeights.every(Number.isFinite)?floe.rimHeights:null;
-  const lip=Math.min(.45,depth*.23);
+  const lip=Math.min(.60,depth*.23);
   const depths=[0,lip*.18,lip*.55,lip,
-    ...[.16,.34,.53,.72,.88,1].map(t=>lip+(depth-lip)*t)];
+    ...[.14,.29,.45,.61,.75,.87,.95,1].map(t=>lip+(depth-lip)*t)];
   const columns=[];let perimeter=0,maxSpacing=0;
   for(let edge=0;edge<vertices.length;edge++){
     const a=vertices[edge],b=vertices[(edge+1)%vertices.length];
@@ -29,7 +29,7 @@ export function createSculptedIslandSections(floe,vertices){
     // Authored rounded rims already subdivide each old corner. Short arcs
     // need one column, rather than multiplying their detail a second time.
     const minimum=floe.roundedIceRim?(length<=1.5?1:2):3;
-    const count=clamp(Math.ceil(length/3.2),minimum,8);
+    const count=clamp(Math.ceil(length/2.7),minimum,8);
     maxSpacing=Math.max(maxSpacing,length/count);
     for(let i=0;i<count;i++){
       const t=i/count,x=(a.x+(b.x-a.x)*t-floe.x)/25,z=(a.y+(b.y-a.y)*t-floe.y)/25;
@@ -48,24 +48,28 @@ export function createSculptedIslandSections(floe,vertices){
   // Broad scallops are sampled by at least 2.7 columns even on the longest
   // face. Their phase closes around the coast instead of making a seam.
   const pocketCycles=Math.max(2,Math.round(perimeter/Math.max(5,maxSpacing*2.7)));
+  const toothCycles=Math.max(2,Math.round(perimeter/Math.max(6.5,maxSpacing*2.3)));
   for(const column of columns){
     const phase=column.along/perimeter*Math.PI*2*pocketCycles+seed*.017;
     column.pocket=(.5+.5*Math.sin(phase+.65*Math.sin(column.phase*.47)))**1.4;
+    const toothPhase=column.along/perimeter*toothCycles+seed*.00073;
+    const saw=1-Math.abs(((toothPhase%1+1)%1)*2-1);
+    column.toothPower=1+.98*saw*(.70+.30*column.broad)+.16*(.5+.5*Math.sin(column.phase*.37+seed*.013));
   }
   return depths.map((nominal,layer)=>columns.map(column=>{
     const {x,z,radius,phase,broad,pocket,top}=column;
     if(layer===0)return[x,top,z];
     if(layer===depths.length-1){const scale=getIceScale(floe,-depthUnits);return[x*scale,-depth,z*scale];}
-    // Stagger the horizontal strata without reversing adjacent layers. The
-    // shoulders then curve in both directions instead of forming a flat band.
-    const gap=Math.min(nominal-depths[layer-1],depths[layer+1]-nominal);
-    const wobble=Math.sin(phase*.83+layer*1.67+.4*Math.sin(phase*1.9));
-    const distance=nominal+gap*.30*wobble;
+    // A monotone power warp lifts broad melt slots between downward teeth.
+    // Depth remains strictly ordered, while metre-scale calving replaces the
+    // former nearly horizontal skirt. The literal base never moves.
+    const u=clamp((nominal-lip)/(depth-lip));
+    const distance=nominal<=lip?nominal:lip+(depth-lip)*u**column.toothPower;
     const fraction=distance/depth;
-    const amplitude=Math.min(1.10,Math.max(.32,Math.min(floe.rx,floe.ry)/25*.12),radius*.18);
+    const amplitude=Math.min(1.40,Math.max(.40,Math.min(floe.rx,floe.ry)/25*.14),radius*.18);
     const roll=Math.sin(Math.PI/2*clamp(distance/lip))**1.5;
     const baseFade=smooth((1-fraction)/.14);
-    const depthWave=.5+.5*Math.sin(distance*2.7+phase*.55+layer*.35);
+    const depthWave=.5+.5*Math.sin(distance*.95+phase*.55+layer*.20);
     const hollow=amplitude*roll*baseFade*(.06+.15*broad+.68*pocket+.11*depthWave);
     // The clipped walking field may reach above the former level rim. Match
     // that exact edge, then blend its height into the rounded upper shoulder.

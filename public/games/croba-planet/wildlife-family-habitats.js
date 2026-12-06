@@ -1,6 +1,5 @@
 import {getSulfurLizardGround,getSulfurLizardScale} from './sulfur-lizards.js';
 import {redFishWaterClear,getRedFishRadius} from './red-fish.js';
-import {updateRedFishTendrils} from './red-fish-tendril-physics.js';
 import {frostHoundWaterClear} from './frost-hounds.js';
 import {voidFishWaterClear} from './void-fish.js';
 
@@ -65,5 +64,4 @@ export function updateFamilyYoung(world,animal,parent,species,dt,population){
   }
  }
  animal.moveBlend=(animal.moveBlend??0)+(Number(animal.speed>0)-(animal.moveBlend??0))*Math.min(1,dt*5);
- if(species==='red-fish')updateRedFishTendrils(world,animal,dt);
 }

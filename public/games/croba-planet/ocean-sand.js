@@ -12,7 +12,8 @@ export function addNaturalSandMask(geometry){
   const p=geometry.attributes.position,mask=new Uint8Array(p.count);
   for(let i=0;i<p.count;i++){
     const x=p.getX(i)*25,y=p.getZ(i)*25;
-    mask[i]=p.getY(i)<LEVEL-.12?Math.round(255*(1-seabedGravelBlend(x,y))*(1-shellFieldBlend(x,y))):0;
+    const depth=LEVEL-p.getY(i),submerged=THREE.MathUtils.smoothstep(depth,.05,.70);
+    mask[i]=Math.round(255*submerged*(1-seabedGravelBlend(x,y))*(1-shellFieldBlend(x,y)));
   }
   geometry.setAttribute('naturalSandBlend',new THREE.BufferAttribute(mask,1,true));return geometry;
 }

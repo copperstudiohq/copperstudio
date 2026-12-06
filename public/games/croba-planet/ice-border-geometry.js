@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {SEABED_LEVEL,WATER_LEVEL} from './terrain.js';
+import {smoothIslandIceNormals} from './island-ice-sculpture.js';
 
 const SCALE=25,LEVEL=WATER_LEVEL/SCALE;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -39,8 +40,8 @@ export function createIceBorderGeometry(borders){
   }
  }
  for(const node of nodes.values())node.crest=node.low+(node.high-node.low)*(.90+.08*noise(node.x*.07,node.y*.07));
- const positions=[],colors=[],ranges=[],a=new THREE.Vector3(),b=new THREE.Vector3(),normal=new THREE.Vector3();
- const dense=new THREE.Color(0x62abc6),edge=new THREE.Color(0x86c2d5),snow=new THREE.Color(0xe8eff0),tint=new THREE.Color();
+ const positions=[],drape=[],ranges=[];
+ const dense=new THREE.Color(0x62abc6),edge=new THREE.Color(0x86c2d5),snow=new THREE.Color(0xf0f6f7),tint=new THREE.Color();
  for(const wall of walls){
   const low=(wall.baseZ??SEABED_LEVEL)/SCALE,high=wall.height/SCALE,seed=wall.seed??0,start=positions.length/3;
   const from=endpoint(wall,0),to=endpoint(wall,1),length=Math.hypot(to.x-from.x,to.y-from.y)/SCALE;
@@ -60,6 +61,12 @@ export function createIceBorderGeometry(borders){
   if(slotCount)columns.push((slots.at(-1).center+1)/2);
   columns.push(1);
   if(!wall.start&&!columns.some(t=>Math.abs(t-.5)<1e-8)){columns.push(.5);columns.sort((a,b)=>a-b);}
+  // Give exposed slabs more crest samples while keeping the packed strata
+  // and narrow crack lips on their original shared boundaries.
+  for(let i=columns.length-2;i>=0;i--){
+   const span=columns[i+1]-columns[i];
+   if(span*length>2.65)columns.splice(i+1,0,columns[i]+span*.51);
+  }
   const slotAt=t=>{
    let value=0;
    for(const slot of slots){const distance=Math.abs(t-slot.center)/slot.width;
@@ -89,6 +96,7 @@ export function createIceBorderGeometry(borders){
    const t=columns[i],p=coordinate(t,0,0),interior=Math.sin(Math.PI*t)**2,slot=slotAt(t);
    const broad=noise(p[0]*.17,p[2]*.17),variation=noise(p[0]*.33+17.1,p[2]*.33-7.4);
    let crest=mix(firstCrest,lastCrest,t)+interior*(broad-.5)*high*.22-interior*slot*high*.075;
+   crest+=interior*(noise(p[0]*.39+7.7,p[2]*.39)-.5)*Math.min(high*.10,1.3);
    crest=clamp(crest,low+(high-low)*.55,high);
    if(!wall.start&&i===maximumColumn)crest=high;
    const span=crest-low,water=clamp(LEVEL-.035,low+span*.08,low+span*.48);
@@ -113,20 +121,16 @@ export function createIceBorderGeometry(borders){
    }
   }
   const triangle=(p,q,r,ta,tb,tc,cap=false,reverse=flip)=>{
-   a.fromArray(q).sub(b.fromArray(p));normal.fromArray(r).sub(b).cross(a).negate();
    // One parametric orientation per strip, including concave slot cheeks.
    // A local outward-axis test can flip individual mitered faces and break
    // shared-edge winding even though the solid's topology is still closed.
-   if(reverse){const point=q;q=r;r=point;const t=tb;tb=tc;tc=t;normal.negate();}
-   normal.normalize();
-   const up=Math.max(0,normal.y),frost=cap?.96:smooth((up-.22)/.70)*.68;
+   if(reverse){[q,r]=[r,q];[tb,tc]=[tc,tb];}
    for(const [point,t]of [[p,ta],[q,tb],[r,tc]]){
-    const groove=slotAt(t),macro=noise(point[0]*.11+point[1]*.013,point[2]*.11);
-    tint.copy(dense).lerp(edge,.10+macro*.18).lerp(snow,frost*(1-groove*.28));
-    tint.multiplyScalar((.95+.035*noise(point[0]*.43,point[2]*.43+point[1]*.13))*(1-groove*.28*(1-frost*.65)));
-    positions.push(...point);colors.push(tint.r,tint.g,tint.b);
+    positions.push(...point);
+    drape.push(slotAt(t),cap?1:smooth((point[1]-protectedSnowHeight(t))/2.4));
    }
   };
+  const protectedSnowHeight=t=>mix(firstCrest,lastCrest,t)-2.4;
   for(let layer=0;layer<7;layer++)for(let i=0;i<columns.length-1;i++){
    const t=columns[i],u=columns[i+1];
    triangle(fronts[layer][i],fronts[layer+1][i],fronts[layer][i+1],t,t,u);
@@ -152,6 +156,17 @@ export function createIceBorderGeometry(borders){
  }
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ smoothIslandIceNormals(geometry);
+ const colors=[],normals=geometry.attributes.normal;
+ for(let vertex=0;vertex<normals.count;vertex++){
+  const x=positions[vertex*3],y=positions[vertex*3+1],z=positions[vertex*3+2],groove=drape[vertex*2];
+  const macro=noise(x*.11+y*.013,z*.11);
+  const up=normals.getY(vertex),cover=drape[vertex*2+1];
+  const frost=Math.max(smooth((up-.12)/.77),cover*smooth((up-.06)/.15)*.98);
+  tint.copy(dense).lerp(edge,.10+macro*.18).lerp(snow,frost*(1-groove*.32));
+  tint.multiplyScalar((.95+.035*noise(x*.43,z*.43+y*.13))*(1-groove*.28*(1-frost*.65)));
+  colors.push(tint.r,tint.g,tint.b);
+ }
  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
- geometry.computeVertexNormals();geometry.computeBoundingSphere();geometry.userData.ranges=ranges;return geometry;
+ geometry.computeBoundingSphere();geometry.userData.ranges=ranges;return geometry;
 }

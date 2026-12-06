@@ -1,8 +1,9 @@
 import * as THREE from './vendor/three.module.js';
 import {createGlacierShellSections} from './glacier-shell-profile.js';
 import {basinCaveMeshNode,BASIN_CAVE_GRID,BASIN_CAVE_MOUTH_REACH} from './basin-caves.js';
+import {smoothIslandIceNormals} from './island-ice-sculpture.js';
 
-/** The actual calved glacier section, including its third-edge vertices.
+/** The actual sculpted glacier section, including its subdivided edges.
  * Interior surfaces are clipped here so nothing projects out of the ice. */
 export function createBasinIceClip(ice){
  const layers=createGlacierShellSections(ice).map(ring=>ring.map(([x,z,y])=>({x:ice.x+Math.fround(x)*25,y:ice.y+Math.fround(y)*25,z:Math.fround(z)*25})));
@@ -103,7 +104,7 @@ export function createBasinCavernGeometry(ice,caves){
   if(Math.max(a.f,b.f,c.f,d.f)< -step*1.5)continue;
   triangle([a,b,c]);triangle([a,c,d]);
  }
- const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(coordinates,2));geometry.computeVertexNormals();geometry.computeBoundingSphere();
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(coordinates,2));smoothIslandIceNormals(geometry);geometry.computeBoundingSphere();
  const pool=new THREE.BufferGeometry();pool.setAttribute('position',new THREE.Float32BufferAttribute(water,3));pool.computeVertexNormals();pool.computeBoundingSphere();
  geometry.userData.connectedBranches=caves.length;geometry.userData.flushIceOpenings=true;
  return{geometry,pool};

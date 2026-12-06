@@ -182,3 +182,19 @@ The extended Croba Planet trailer is published at `public/trailers/croba-sulfur-
 The southern-spring shot now includes a recording-only worm-and-Cliffwing encounter at 30–37.5 seconds. It stages the existing native 100-metre worm’s connected leap pose and a native four-wing Cliffwing: the bird approaches, enters the moving mouth and folds into the throat before the worm dives. This choreography is confined to the trailer recording project; the published game AI and source are unchanged.
 
 The refreshed video and poster URLs include content revisions so the page can load the latest assets even if a visitor previously watched an older cut. The extended trailer copies the existing stereo AAC soundtrack.
+
+## December 6 game refresh
+
+| Game | Source | Current website release |
+| --- | --- | --- |
+| Croba Planet | v263, `d7ce9d74230b47e36019bb6f41b0114e7f281739` | Sulfur Arch Canyon, clear Arctic shelves and cobalt tube coral, rock-rooted kelp, and a Creature Gallery with 18 animated previews |
+| Rain Arena of Copper | v89, `0b40d8ef4a8cbd0c307ca0d8de4321b1413d0e01` | City Destruction and Zombie Survival, with city jobs, vehicle purchases, underground mining and browser saves |
+| Mosswake Creek | Local authoring build | Site files match the existing offline build byte for byte |
+| Blackroot Vale | v55 | Site files match the current release |
+| Pond | v54, runtime `af47fb9651ef` | Current and older runtime files match the validated export |
+| Rain & Copper | v355 | Original multiplayer site, with Cold Tower details in the website guide |
+| The Card Game | v13 | Original multiplayer site |
+
+Croba’s static export includes its local fonts. Arena’s static export uses the local Octo dialogue adapter and shows the updated mode count. The game descriptions and Octo guide cover the new modes, locations and controls. The gallery uses the already published gameplay cuts and picture collection.
+
+Validation includes 220 website tests, production build and TypeScript checks, and 398 Arena City and Worm Mode checks. Croba passes 48 of 51 selected source checks. The same three kelp and Red Fish fixture assertions also fail against v262.

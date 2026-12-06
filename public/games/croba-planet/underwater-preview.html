@@ -30,6 +30,11 @@ if(route){
     {id:'border-lookout',name:'Orange cliffs · lower lookout beneath the sheer rim',...route.lookout,target:route.summit,cliff:true});
 }
 const views=[
+  {id:'arctic-reference',name:'Arctic · clear shallows',x:-5210,y:8,lift:7,target:{x:-4750,y:60,z:-52}},
+  {id:'tube-coral',name:'Arctic · cobalt tube coral',x:-5201,y:-60,z:-93,target:{x:-5170,y:-35,z:-77}},
+  {id:'arctic-shelves',name:'Arctic · raised rock shelves',x:-4300,y:322,z:-114,target:{x:-3980,y:137,z:-114}},
+  {id:'spawn-reef',name:'Arctic · raised rock shelves near spawn',x:-5860,y:-50,z:-108,target:{x:-5710,y:-22,z:-84}},
+  {id:'grass-edge',name:'Arctic · sand fading into orange grass',x:-3700,y:480,z:-183,target:{x:-3640,y:1210,z:-237}},
   {id:'starter',name:'Crash glacier · polar daylight',x:-5505,y:-1120,z:16,surface:true,target:{x:-5650,y:-850,z:35}},
   {id:'ice-border',name:'Arctic border · fractured glacier cliffs',x:-6150,y:-1168,z:16,surface:true,target:{x:-7000,y:-1060,z:330}},
   {id:'ice-border-close',name:'Arctic border · blue calving crevices',x:-6620,y:-1168,z:60,surface:true,target:{x:-6970,y:-1140,z:300}},
@@ -54,8 +59,9 @@ const views=[
   {id:'caustics-clear',name:'Open sand · continuous light patterns',x:-6250,y:-7000,z:-266,target:{x:-6250,y:-7125,z:-280}},
   {id:'shallows',name:'Arctic shallows',x:1000,y:600,lift:16,yaw:-.45,pitch:-.30},
   {id:'rocks',name:'Arctic seabed · uneven boulders',x:940,y:-60,lift:12,target:{x:758.794709,y:-254.660037,z:-240}},
+  {id:'rock-kelp',name:'Arctic seabed · kelp rooted on a boulder',x:-5780,y:443,z:-222,target:{x:-5681,y:431,z:-237}},
   {id:'cliff',name:'Cliff Biome · sandy fissure',x:190,y:-15,lift:5,yaw:3.14,pitch:-.07},
-  {id:'kelp',name:'Blue Kelp Forest · ravine',x:-4300,y:-4180,lift:9,yaw:2.49,pitch:-.08},
+  {id:'kelp',name:'Blue Kelp Forest · western ravine',x:-4440,y:-4270,lift:19,target:{x:-4090,y:-3960,z:-891}},
   {id:'deep',name:'Blue Ocean · deep gravel',x:5800,y:-2000,lift:8,yaw:.9,pitch:-.23},
   {id:'ocean-hunter',name:'Crobon Whale · open-water patrol',x:6500,y:-4000,z:-600,hunter:true,target:{x:7200,y:-4000,z:-580}},
   ...cliffViews,
@@ -66,6 +72,8 @@ const views=[
   {id:'forest-border',name:'Violet Spruce Forest · connected woodland and rim trees',x:8100,y:4200,z:420,surface:true,target:{x:9186,y:4195,z:400}},
   {id:'forest-border-south',name:'Violet Spruce Forest · southern woodland and rim trees',x:4800,y:5525,z:420,surface:true,target:{x:4705,y:6490,z:440}},
   {id:'forest-rim',name:'Violet Spruce Forest · spruce on the stone crown',x:8736,y:3945,z:487,surface:true,target:{x:9186,y:4195,z:410}},
+  {id:'basin-ridges',name:'Icy Basin · sculpted pressure ridges',x:-4560,y:-6310,basin:true,target:{x:-4440,y:-6640,z:249}},
+  {id:'cliff-storm',name:'Cliff Biome · storm over the crossing',x:200,y:-128,z:-13,surface:true,elapsed:525,target:{x:390,y:-150,z:18}},
   {id:'basin-border',name:'Icy Basin · snow meeting the western ice wall',x:-6230,y:-9300,basin:true,target:{x:-6780,y:-9430,z:145}},
   {id:'basin-border-north',name:'Icy Basin · connected northern snowfield',x:-3400,y:-11600,basin:true,target:{x:-3500,y:-12140,z:175}},
   {id:'rescue-drone',name:'Tether Drone · DNA recovery and regrowth',rescue:true},
@@ -109,7 +117,7 @@ function viewpoint(){
   document.querySelector('#rescue-replay').hidden=!v.rescue;
   if(v.dock){prepareDock();document.querySelector('#view-name').textContent=v.name;document.querySelector('#climb').hidden=true;draw();return;}
   if(v.rescue){prepareRescue(2.5);document.querySelector('#view-name').textContent=v.name;document.querySelector('#climb').hidden=true;draw();return;}
-  world.rescueRecovery=null;
+  world.rescueRecovery=null;world.elapsed=v.elapsed??0;
   const basinIce=v.basin?highestIceAt(world.platforms,v.x,v.y):null;
   if(v.basin&&!basinIce)throw new Error('The basin border viewpoint needs supported snow.');
   Object.assign(world.player,{x:v.x,y:v.y,z:v.forest?getForestHeight(world,v.x,v.y):v.sulfur?getSulfuricGround(v.x,v.y)+v.lift:v.basin?getIceSurfaceHeight(basinIce,v.x,v.y):v.z??getSeabedHeight(v.x,v.y)+v.lift,swimming:!surface,underwater:!surface});
@@ -156,6 +164,6 @@ document.querySelector('#climb').onclick=()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('resize',()=>{if(scene&&world){scene.resize();draw();}});
 window.addEventListener('pagehide',()=>{stop();scene?.dispose();},{once:true});
-try{world=createWorld();scene=new Scene(document.querySelector('#world'),{previewNoFog:true,onInvalidate:()=>{if(scene&&world&&!animating&&!document.hidden)draw();}});scene.setRenderDistance(80);viewpoint();}
+try{world=createWorld();scene=new Scene(document.querySelector('#world'),{onInvalidate:()=>{if(scene&&world&&!animating&&!document.hidden)draw();}});scene.setRenderDistance(80);viewpoint();}
 catch(error){status.textContent='The preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba underwater preview:',error);}
 </script></body></html>

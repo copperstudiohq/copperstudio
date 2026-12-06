@@ -4,6 +4,7 @@ import { createCrobonMossCushionGeometry,
   createSpiresMarinePlantGeometry, createSpiresGrowthMaterial } from './spires-growth-anatomy.js';
 import { createBarnacleGeometry, createBarnacleMaterial } from './cave-barnacle-renderer.js';
 import { updateInstancedWindBounds } from './render-visibility.js';
+import { SpireSurfaceMossRenderer } from './spire-surface-moss-renderer.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 export const SPIRES_GROWTH_LIMITS = Object.freeze({
@@ -18,6 +19,7 @@ export const SPIRES_GROWTH_LIMITS = Object.freeze({
 export class SpiresMarineGrowthRenderer {
   constructor({ materials, decorateMaterial, mobile = false } = {}) {
     this.group = new THREE.Group(); this.group.name = 'spires-fixed-marine-gardens';
+    this.surfaceMoss=new SpireSurfaceMossRenderer({decorateMaterial});this.group.add(this.surfaceMoss.group);
     this.time = { value: 0 }; this.mobile = Boolean(mobile); this.disposed = false;
     this.batches = {}; this.placements = {}; this.candidates = {};
     this.lastCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
@@ -58,6 +60,7 @@ export class SpiresMarineGrowthRenderer {
   /** Camera is THREE XYZ in render metres; range is also metres. */
   update(camera, range = 100, time = 0, reducedMotion = false, { mobile = this.mobile } = {}) {
     if (this.disposed) return;
+    this.surfaceMoss.update(camera,range);
     this.time.value = reducedMotion || !Number.isFinite(time) ? 0 : time;
     const eye = camera?.position ?? camera;
     if (!eye || ![eye.x, eye.y, eye.z].every(Number.isFinite)) {
@@ -91,17 +94,18 @@ export class SpiresMarineGrowthRenderer {
         updateInstancedWindBounds(mesh, kind === 'plant' ? .045 : .028, kind === 'plant' ? .035 : .02);
       }
     }
-    this.group.visible = this.visibleSites.length > 0;
+    this.group.visible = this.visibleSites.length > 0 || this.surfaceMoss.group.visible;
   }
 
   hide() {
-    this.group.visible = false; this.visibleSites.length = 0;
+    this.group.visible = this.surfaceMoss.group.visible; this.visibleSites.length = 0;
     for (const mesh of Object.values(this.batches)) { mesh.count = 0; mesh.visible = false; }
   }
 
   /** Geometry/materials are private; borrowed library maps remain untouched. */
   dispose() {
     if (this.disposed) return; this.disposed = true;
+    this.surfaceMoss.dispose();
     for (const mesh of Object.values(this.batches)) { mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); }
     this.group.removeFromParent(); this.group.clear(); this.visibleSites.length = 0;
   }

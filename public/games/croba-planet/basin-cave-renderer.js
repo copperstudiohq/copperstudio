@@ -10,7 +10,7 @@ const at=(c,s,lateral,z)=>new THREE.Vector3((c.x+c.nx*s*c.length-c.ny*lateral)/2
  * five mouth regions. Untouched islands retain their exact existing geometry. */
 export function carveBasinIceGeometry(source,floe){
  const caves=BASIN_CAVES.filter(c=>c.platformId===floe.id);if(!caves.length)return source;
- const p=source.attributes.position,color=source.attributes.color,positions=[],colors=[];
+ const {position:p,color,normal}=source.attributes,positions=[],colors=[],normals=[];
  const bounds=caves.map(c=>{const to=at(c,Math.min(430/c.length,1),0,0);return{minX:Math.min(c.x,to.x*25)-260,maxX:Math.max(c.x,to.x*25)+260,minY:Math.min(c.y,to.z*25)-260,maxY:Math.max(c.y,to.z*25)+260,minZ:-240,maxZ:-10};});
  let removed=0;
  const append=(a,b,c,depth=0)=>{
@@ -37,10 +37,16 @@ export function carveBasinIceGeometry(source,floe){
    }
    polygon=clipped;removed++;
   }
-  for(let i=1;i<polygon.length-1;i++)for(const q of[polygon[0],polygon[i],polygon[i+1]]){positions.push(q[0],q[1],q[2]);colors.push(q[3],q[4],q[5]);}
+  for(let i=1;i<polygon.length-1;i++)for(const q of[polygon[0],polygon[i],polygon[i+1]]){
+   positions.push(q[0],q[1],q[2]);colors.push(q[3],q[4],q[5]);
+   const length=Math.hypot(q[6],q[7],q[8])||1;normals.push(q[6]/length,q[7]/length,q[8]/length);
+  }
  };
- for(let i=0;i<p.count;i+=3)append(...[0,1,2].map(j=>[p.getX(i+j),p.getY(i+j),p.getZ(i+j),color.getX(i+j),color.getY(i+j),color.getZ(i+j)]));
- const result=new THREE.BufferGeometry();result.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));result.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));result.computeVertexNormals();result.computeBoundingSphere();result.userData.caveOpeningTriangles=removed;source.dispose();return result;
+ for(let i=0;i<p.count;i+=3)append(...[i,i+1,i+2].map(j=>[
+  p.getX(j),p.getY(j),p.getZ(j),color.getX(j),color.getY(j),color.getZ(j),normal.getX(j),normal.getY(j),normal.getZ(j),
+ ]));
+ const result=new THREE.BufferGeometry();result.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));result.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ result.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));result.computeBoundingSphere();result.userData.caveOpeningTriangles=removed;source.dispose();return result;
 }
 
 

@@ -2,18 +2,25 @@ import * as THREE from "./vendor/three.module.js";
 import { boxViewDepth, fogVisibilityDepth } from "./render-visibility.js";
 import { getForestHeight } from "./forest-terrain.js";
 import { pointInPolygon } from "./terrain.js";
+import { CLIFF_CANYON_GRID } from "./cliff-canyon-data.js";
 
 export const SEABED_CHUNK_METERS = 64;
+const CLIFF_TILE_METERS = 10;
+
+function inCliffGrid(x,z){
+  const grid=CLIFF_CANYON_GRID;
+  return x*25>=grid.minX&&x*25<=grid.maxX&&z*25>=grid.minY&&z*25<=grid.maxY;
+}
 
 /** @typedef {{id:string,geometry?:THREE.BufferGeometry,sourceIndices:Map<number,Uint32Array>,bounds:THREE.Box3,visible?:boolean,buried?:boolean}} SeabedChunk */
 
 /** Partition complete source triangles without changing positions, normals, UVs
  * or material membership. Collision keeps the same prepared heightfield.
  * @param {THREE.BufferGeometry} source @param {number} [size] Chunk width in metres.
- * @param {{copyAttributes?:boolean}} [options] Offline meshes can retain their own attributes; live batches use source indices only.
+ * @param {{copyAttributes?:boolean,splitCliff?:boolean}} [options] Live batches use source indices and finer tiles at the fissures.
  * @returns {SeabedChunk[]}
  */
-export function partitionSeabedGeometry(source, size = SEABED_CHUNK_METERS, { copyAttributes = true } = {}) {
+export function partitionSeabedGeometry(source, size = SEABED_CHUNK_METERS, { copyAttributes = true, splitCliff = false } = {}) {
   if (!Number.isFinite(size) || size <= 0) throw new RangeError("Seabed chunks need a finite positive width.");
   const position = source?.attributes?.position;
   if (!source?.isBufferGeometry || source.index || position?.itemSize !== 3 || position.count % 3)
@@ -29,7 +36,8 @@ export function partitionSeabedGeometry(source, size = SEABED_CHUNK_METERS, { co
     for (let start = group.start; start < group.start + group.count; start += 3) {
       const x = (position.getX(start) + position.getX(start + 1) + position.getX(start + 2)) / 3;
       const z = (position.getZ(start) + position.getZ(start + 1) + position.getZ(start + 2)) / 3;
-      const id = `${Math.floor(x / size)}:${Math.floor(z / size)}`;
+      const cliff=splitCliff&&inCliffGrid(x,z),tile=cliff?CLIFF_TILE_METERS:size;
+      const id = `${cliff?'cliff:':''}${Math.floor(x/tile)}:${Math.floor(z/tile)}`;
       if (!buckets.has(id)) buckets.set(id, new Map());
       const materials = buckets.get(id), material = group.materialIndex ?? 0;
       if (!materials.has(material)) materials.set(material, []);
@@ -73,7 +81,7 @@ export function partitionSeabedGeometry(source, size = SEABED_CHUNK_METERS, { co
 export function createSeabedBatch(geometry) {
   const materialIndices = [...new Set(geometry.groups.map((group) => group.materialIndex ?? 0))];
   if (!materialIndices.length) materialIndices.push(0);
-  const chunks = partitionSeabedGeometry(geometry, SEABED_CHUNK_METERS, { copyAttributes: false });
+  const chunks = partitionSeabedGeometry(geometry, SEABED_CHUNK_METERS, { copyAttributes: false, splitCliff: true });
   const index = new THREE.BufferAttribute(new Uint32Array(geometry.attributes.position.count), 1);
   for (let vertex = 0; vertex < index.count; vertex++) index.array[vertex] = vertex;
   index.setUsage(THREE.DynamicDrawUsage); geometry.setIndex(index);

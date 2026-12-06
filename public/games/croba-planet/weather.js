@@ -103,35 +103,36 @@ export class Blizzard {
    * Intensity fades existing particles, never changing their advection speed.
    */
   update(cameraPosition, time, {
-    underwater = false, reducedMotion = false, blueOcean = false, boundaryX = Infinity, intensity = 1,
+    underwater = false, reducedMotion = false, blueOcean = false, boundaryX = Infinity, intensity = 1, rain = false, wind = 1,
   } = {}) {
     const clock = reducedMotion || !Number.isFinite(time) ? 0 : time;
     const strength = Number.isFinite(intensity) ? Math.max(0, Math.min(1, intensity)) : 1;
     this.flakes.material.opacity = this.baseOpacity.flakes * strength;
-    this.streaks.material.opacity = this.baseOpacity.streaks * strength;
+    this.streaks.material.opacity = this.baseOpacity.streaks * strength * (rain?.83:1);
     const visible = strength > 0 && !underwater && !blueOcean;
-    this.group.visible = this.flakes.visible = this.streaks.visible = visible;
+    this.group.visible = this.streaks.visible = visible;
+    this.flakes.visible = visible&&!rain;
     this.group.position.copy(cameraPosition);
     if (!visible) return;
-    const wind = clock * 6 + Math.sin(clock * 0.22) * 4;
+    const drift = clock * 6 + Math.sin(clock * 0.22) * 4;
     const crosswind = clock * 1.8 + Math.sin(clock * 0.13) * 3;
     const gust = 1 + Math.sin(clock * 0.22) * 0.18;
     const write = (attribute, seeds, streak) => {
       seeds.forEach((flake, index) => {
-        const x = wrap(flake.x * flake.extent + wind * flake.drift, flake.extent);
-        const y = wrap(flake.y * 13 - clock * flake.speed, 13);
+        const x = wrap(flake.x * flake.extent + drift * flake.drift, flake.extent);
+        const y = wrap(flake.y * 13 - clock * flake.speed * (rain?3.9:1), 13);
         const z = wrap(flake.z * flake.extent + crosswind * flake.drift, flake.extent);
         const vertex = index * (streak ? 2 : 1);
-        const endX = x + (streak ? 0.50 * gust * flake.drift : 0);
+        const endX = x + (streak ? (rain?.25:.50) * gust * flake.drift * wind : 0);
         const inArctic = cameraPosition.x + endX < boundaryX;
         // Mask complete streaks at the biome edge without adding geometry or shaders.
         attribute.setXYZ(vertex, x, inArctic ? y : -10000, z);
         if (streak) attribute.setXYZ(vertex + 1, endX,
-          inArctic ? y - 0.28 - flake.speed * 0.075 : -10000, z + 0.13 * flake.drift);
+          inArctic ? y - (rain?.60:.28) - flake.speed * (rain?.16:.075) : -10000, z + 0.13 * flake.drift);
       });
       attribute.needsUpdate = true;
     };
-    write(this.flakeGeometry.attributes.position, this.flakeSeeds, false);
+    if(!rain)write(this.flakeGeometry.attributes.position, this.flakeSeeds, false);
     write(this.streakGeometry.attributes.position, this.streakSeeds, true);
   }
 

@@ -261,7 +261,7 @@ export function updateMiniWorms(game, dt) {
     moveMini(mini, point, speed, target ? STANDOFF : 10, dt, state.terrain);
     if (!target || mini.attackCooldown > 0) continue;
     const contact = closestCutter(mini, target.point);
-    if (!contact || distance(contact.point, target.point) > CUT_RADIUS + 2.7) continue;
+    if (!contact || distance(contact.point, target.point) > CUT_RADIUS + (target.cell.size || 6) * .45) continue;
     const hits = game.cutAt(target.actor, contact.point.x, contact.point.y, CUT_RADIUS, 1, { consume: true });
     mini.attackCooldown = hits ? ATTACK_SECONDS : .06;
     if (!hits || !occupied(target.cell) || target.actor.dead) mini.retargetIn = 0;

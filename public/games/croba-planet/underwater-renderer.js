@@ -56,6 +56,7 @@ export function createOceanMaterial(fogColor) {
     uniforms: {
       time: { value: 0 }, fogColor: { value: fogColor }, underwater: { value: 0 }, viewerDepth: { value: 0 },
       daylight: { value: 1 }, sunDirection: { value: SUN.clone() },
+      arcticReference:{value:0},
       blueOceanStart: { value: BLUE_OCEAN_START_X / SCALE },
       blueSurfaceColor: { value: new THREE.Color(0x082b43) }, blueHorizonColor: { value: new THREE.Color(0x4a7189) },
       waterField: { value: null }, fieldBounds: { value: new THREE.Vector4() }, fieldReady: { value: 0 }, fieldDepth:{value:JELLYFISH_SPIRES.maxDepthMeters},
@@ -66,7 +67,7 @@ export function createOceanMaterial(fogColor) {
         vWorld=world.xyz;vec4 view=viewMatrix*world;vDepth=-view.z;gl_Position=projectionMatrix*view;}`,
     fragmentShader: `${NOISE}
       varying vec3 vWorld;varying float vDepth;
-      uniform float time,underwater,viewerDepth,blueOceanStart,fieldReady,fieldDepth,daylight;
+      uniform float time,underwater,viewerDepth,blueOceanStart,fieldReady,fieldDepth,daylight,arcticReference;
       uniform vec3 fogColor,blueSurfaceColor,blueHorizonColor,sunDirection;uniform sampler2D waterField;uniform vec4 fieldBounds;
       void main(){
         vec2 p=vWorld.xz;
@@ -100,6 +101,16 @@ export function createOceanMaterial(fogColor) {
         float window=smoothstep(.62,.80,facing);
         vec3 below=mix(vec3(.014,.06,.085),sky*.65,window)*exp(-vec3(.055,.025,.012)*viewerDepth);
         below+=pow(max(0.,chop),14.)*.055*exp(-viewerDepth/28.);
+        // Clear polar shallows reveal the sky through a bright Snell window;
+        // grazing wave facets retain the deep turquoise internal reflection.
+        vec3 polarSky=mix(vec3(.12,.43,.78),vec3(.69,.86,.98),clamp(reflection.y*.7+.4,0.,1.));
+        float polarCloud=smoothstep(.57,.74,waterNoise(warp*.07+reflection.xz*3.));
+        polarSky=mix(polarSky,vec3(.88,.96,1.),polarCloud*.65);
+        float polarWindow=mix(smoothstep(.48,.73,facing),window,smoothstep(3.,7.,viewerDepth));
+        vec3 polarBelow=mix(vec3(.012,.22,.27),polarSky,polarWindow)*exp(-vec3(.035,.012,.008)*viewerDepth);
+        polarBelow+=pow(max(dot(reflection,normalize(sunDirection)),0.),90.)*.8*surfaceDaylight;
+        below=mix(below,polarBelow,arcticReference);
+        above=mix(above,mix(vec3(.015,.23,.29),polarSky,fresnel*.87)+glitter*.65,arcticReference);
         // Keep the daytime material unchanged, with a small moonlit visibility
         // floor at night. Fog is supplied by the scene's matching sky profile.
         vec3 color=mix(above,below,underwater)*mix(.065,1.,surfaceDaylight);
@@ -107,6 +118,7 @@ export function createOceanMaterial(fogColor) {
         float alpha=mix(mix(${WATER_OPTICS.arcticSurfaceOpacity}+fresnel*.10,${WATER_OPTICS.oceanSurfaceOpacity}+fresnel*.02,blue),${WATER_OPTICS.underSurfaceOpacity}+fresnel*.30,underwater);
         alpha=mix(alpha,${WATER_OPTICS.shoreSurfaceOpacity}+fresnel*.20,nearShore*(1.-underwater));
         alpha=mix(alpha,max(alpha,.8),foam*(1.-underwater));
+        alpha=mix(alpha,mix(.92,.10,polarWindow),arcticReference*underwater);
         gl_FragColor=vec4(color,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -161,7 +173,8 @@ export function applyTerrainSurface(material, library, clock) {
         float terrainMacro=waterNoise(vTerrainWorld.xz*.087);float terrainPatch=waterNoise(vTerrainWorld.xz*.31+17.3);
         vec3 axis=pow(abs(normalize(vTerrainNormal)),vec3(4.));axis/=max(dot(axis,vec3(1.)),.0001);
         vec2 sedimentUV=vTerrainWorld.xz*.73+vec2(terrainMacro*.33,terrainPatch*.27);
-        float stoneMix=clamp((1.-abs(vTerrainNormal.y))*.95+(terrainMacro-.5)*.75,0.,1.);
+        float slope=1.-abs(normalize(vTerrainNormal).y);
+        float stoneMix=smoothstep(.04,.84,slope+(terrainMacro-.5)*.46+(terrainPatch-.5)*.12);
         vec3 sediment=texture2D(sedimentMap,sedimentUV).rgb;
         vec2 mineralOffset=vec2(terrainPatch*.2);
         vec3 mineral=texture2D(mineralMap,vTerrainWorld.zy*.83+mineralOffset).rgb*axis.x
@@ -170,9 +183,11 @@ export function applyTerrainSurface(material, library, clock) {
         float abyssMud=(1.-smoothstep(-85.,-24.,vTerrainWorld.y))*(1.-stoneMix)*(.35+terrainPatch*.4);
         sediment=mix(sediment,texture2D(siltMap,sedimentUV*.61+9.2).rgb,abyssMud);
         diffuseColor.rgb*=mix(sediment,mineral,stoneMix)*(.76+terrainMacro*.28+terrainPatch*.14);`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,mix(.84,.94,terrainPatch),stoneMix*.74);`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=1.-vSedimentAO*.56;`);
   };
-  material.customProgramCacheKey = () => "croba-sediment-stone-macro-v1";
+  material.customProgramCacheKey = () => "croba-sediment-stone-macro-v2";
 }
 
 /** Two lightweight batches add suspended matter and soft sun columns, never a screen-sized postprocess. */

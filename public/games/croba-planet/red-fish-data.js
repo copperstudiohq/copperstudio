@@ -5,7 +5,7 @@ export const PREPARED_RED_FISH = Object.freeze(
     "id": "red-fish-starter-00",
     "x": -5442.439602,
     "y": -121.429605,
-    "z": -190.506933,
+    "z": -171,
     "heading": 0.5482,
     "seed": 3.592588,
     "lengthMeters": 0.5,
@@ -13,7 +13,7 @@ export const PREPARED_RED_FISH = Object.freeze(
     "habitat": "starter",
     "homeX": -5442.439602,
     "homeY": -121.429605,
-    "homeZ": -190.506933
+    "homeZ": -171
   },
   {
     "id": "red-fish-starter-01",

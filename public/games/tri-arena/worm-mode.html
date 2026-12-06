@@ -48,7 +48,7 @@
         <h1 id="worm-title">BECOME<br>THE <em>WORM.</em></h1>
         <p class="intro-description">Burrow below. Burst out above.<br>An army that keeps coming.</p>
         <p class="intro-detail">Steer upward to burst out of the earth. Boost to leap higher and reach bombers.</p>
-        <p class="surface-note"><strong class="growth-note">Destroy enemies to grow your worm.</strong> Eat enemies, trees and rocks to repair your hull. Dig tunnels and craters that recover after 10 seconds. Enemies stay on the surface.</p>
+        <p class="surface-note"><strong class="growth-note">Destroy enemies to grow your worm.</strong> Grow up to 100 segments. Eat enemies, trees and rocks to repair your hull. Dig tunnels and craters that recover after 10 seconds. Enemies stay on the surface.</p>
         <p class="look-note">Choose your worm form, hat and trail in <button id="worm-customize-link" type="button" class="text-button">Customize</button>.</p>
         <div class="difficulty-choice">
           <label for="worm-difficulty">DIFFICULTY</label>
@@ -76,9 +76,10 @@
         <p class="survival-note">Choose an upgrade every 30 seconds you survive. The hunt pauses while you choose.</p>
         <p class="survival-note">The Mini Worm upgrade adds one helper each time, up to 10. Prepare its look in Customize before the hunt.</p>
         <p class="survival-note">Copper bosses join the hunt from wave 3. All eight mechanical bosses can appear.<br>No final wave.</p>
+        <p class="survival-note">Small segmented enemy worms hunt you underground from wave 1. Ten types unlock as you survive. Cut their drills and body segments to weaken them.</p>
         </div>
         <p id="worm-easy-briefing" class="survival-note" hidden>Start on boss wave 3. Beat each wave to skip to the next boss battle. Dig through fresh ground to heal and repair your worm.</p>
-        <p id="worm-custom-briefing" class="survival-note" hidden>Choose the enemies in each of five waves and your starting upgrades. Clear all five to win. Your chosen enemies spawn without extra minions or timed upgrade choices.</p>
+        <p id="worm-custom-briefing" class="survival-note" hidden>Choose the enemies in each of five waves, your starting body length and your upgrades. Clear all five to win. Your chosen enemies spawn without extra minions or timed upgrade choices.</p>
         <p id="worm-record" class="record" hidden></p>
       </div>
       </div>
@@ -117,7 +118,7 @@
         </div>
       </div>
       <div id="worm-panel-custom" class="custom-waves-panel" role="tabpanel" aria-labelledby="worm-tab-custom" hidden>
-        <div class="custom-heading"><span class="eyebrow">BUILD YOUR OWN FIVE-WAVE HUNT</span><h2>CUSTOM <em>WAVES.</em></h2><p>Pick each enemy and your starting upgrade levels. Every wave needs 1–200 enemies; each enemy count can be 0–99.</p></div>
+        <div class="custom-heading"><span class="eyebrow">BUILD YOUR OWN FIVE-WAVE HUNT</span><h2>CUSTOM <em>WAVES.</em></h2><p>Pick each enemy, your starting body length and your upgrade levels. Every wave needs 1–200 enemies; each enemy count can be 0–99.</p></div>
         <div class="custom-save-controls">
           <label for="worm-custom-name">SET NAME<input id="worm-custom-name" type="text" maxlength="40" autocomplete="off" value="My five waves"></label>
           <label for="worm-custom-saved">SAVED ON THIS DEVICE<select id="worm-custom-saved"></select></label>
@@ -125,7 +126,18 @@
         </div>
         <div class="custom-editor-grid">
           <section aria-labelledby="worm-custom-enemy-title"><h3 id="worm-custom-enemy-title">ENEMIES</h3><div id="worm-custom-wave-tabs" class="custom-wave-tabs" role="tablist" aria-label="Edit one of five custom waves"></div><div id="worm-custom-wave-panel" role="tabpanel"><p id="worm-custom-wave-total" class="custom-total"></p><div id="worm-custom-enemies" class="custom-number-grid"></div></div></section>
-          <section aria-labelledby="worm-custom-upgrade-title"><h3 id="worm-custom-upgrade-title">STARTING UPGRADES</h3><p class="custom-editor-help">Choose how many levels of each upgrade to start with. No timed upgrade choices appear during this run.</p><p id="worm-custom-upgrade-total" class="custom-total"></p><div id="worm-custom-upgrades" class="custom-number-grid custom-upgrade-grid"></div></section>
+          <section aria-labelledby="worm-custom-upgrade-title">
+            <h3 id="worm-custom-upgrade-title">STARTING UPGRADES</h3>
+            <div class="custom-segment-choice">
+              <label id="worm-custom-segments-label" for="worm-custom-segments">Starting segments · MAX 100</label>
+              <div class="custom-segment-stepper"><button id="worm-custom-segments-minus" type="button" aria-label="Remove one starting segment">−</button><input id="worm-custom-segments" type="number" min="1" max="100" step="1" value="12" inputmode="numeric" aria-describedby="worm-custom-segments-help worm-custom-body-total"><button id="worm-custom-segments-plus" type="button" aria-label="Add one starting segment">+</button></div>
+              <input id="worm-custom-segments-range" type="range" min="1" max="100" step="1" value="12" aria-labelledby="worm-custom-segments-label" aria-describedby="worm-custom-segments-help worm-custom-body-total">
+              <div class="custom-segment-limits" aria-hidden="true"><span>1 segment</span><span>100 segments</span></div>
+            </div>
+            <p id="worm-custom-segments-help" class="custom-segment-help">Choose exactly how many segments your worm starts with, from 1 to 100.</p>
+            <p id="worm-custom-body-total" class="custom-total">STARTING BODY 12 SEGMENTS</p>
+            <p class="custom-editor-help">Choose how many levels of each upgrade to start with. No timed upgrade choices appear during this run.</p><p id="worm-custom-upgrade-total" class="custom-total"></p><div id="worm-custom-upgrades" class="custom-number-grid custom-upgrade-grid"></div>
+          </section>
         </div>
         <p id="worm-custom-status" class="custom-status" role="status" aria-live="polite" tabindex="-1">Sets save on this device. You can also play an unsaved draft.</p>
         <button id="worm-custom-play" type="button" class="primary-button">PLAY YOUR FIVE WAVES</button>

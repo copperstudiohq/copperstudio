@@ -51,5 +51,6 @@ try{
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
   animal=world.oceanHunters[0];view=new OceanHunterRenderer(world);scene.add(view.group);view.update(world,0,false);fit();draw();
+  if(!portrait&&new URLSearchParams(location.search).get('play')==='1'&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.querySelector('#animate').onclick();
 }catch(error){status.textContent='The model could not load.';document.querySelector('#error').textContent=error.message;console.error('Croba Crobon Whale preview:',error);}
 </script></body></html>

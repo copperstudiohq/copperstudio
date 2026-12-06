@@ -68,8 +68,8 @@ const notes={
   habitat:'Violet Spruce Forest',
  },
  'red-fish':{
-  description:'A slimy eight-eyed fish with a crescent head, rounded body, six side fins and one rear jet. Four fins trail delicate tendrils. Red fish, gray-marked relatives and slow giants gather over orange grass and Shell Field; purple-glowing relatives live in the Blue Ocean.',
-  fieldNote:'All four variants breed with their own kind and habitat. Their small young inherit the same colors and fin tendrils. These fish do not attack; glowing relatives stay in the open Blue Ocean.',
+  description:'A red, streamlined fish with a rounded snout, eight cheek eyes, six side fins and one rear jet. Red fish, gray-marked relatives and slow giants gather over orange grass and Shell Field; purple-glowing relatives live in the Blue Ocean.',
+  fieldNote:'All four variants breed with their own kind and habitat. Their small young inherit the same colors and fins. These fish do not attack; glowing relatives stay in the open Blue Ocean.',
   disposition:'Peaceful swimmer',
   habitat:'Starter waters · Orange Grass Field · Shell Field · Blue Ocean',
  },

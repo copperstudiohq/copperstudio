@@ -23,7 +23,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -2767.648,
     "y": -599.882,
-    "z": -285.726799,
+    "z": -140.000999,
     "height": 104.138,
     "width": 34.702,
     "radius": 25.809,
@@ -31,9 +31,9 @@ export const PREPARED_PLANTS = [
     "seed": 819772,
     "variant": 1,
     "normal": [
-      0.006793,
-      -0.00169,
-      0.999976
+      0,
+      0,
+      1
     ]
   },
   {
@@ -41,7 +41,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -1060.806,
     "y": -640.876,
-    "z": -283.281237,
+    "z": -279.962403,
     "height": 115.022,
     "width": 41.465,
     "radius": 30.898,
@@ -49,9 +49,9 @@ export const PREPARED_PLANTS = [
     "seed": 322025,
     "variant": 0,
     "normal": [
-      -0.009244,
-      0.005368,
-      0.999943
+      0.020566,
+      0.020566,
+      0.999577
     ]
   },
   {
@@ -221,7 +221,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 846.382,
     "y": -380.973,
-    "z": -271.048856,
+    "z": -253.260094,
     "height": 85.016,
     "width": 41.168,
     "radius": 29.527,
@@ -229,9 +229,9 @@ export const PREPARED_PLANTS = [
     "seed": 777302,
     "variant": 0,
     "normal": [
-      -0.069057,
-      -0.003176,
-      0.997608
+      -0.001267,
+      -0.006095,
+      0.999981
     ]
   },
   {
@@ -257,17 +257,17 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 435.819,
     "y": -1439.095,
-    "z": -276.880662,
-    "height": 125.309,
+    "z": -140.000999,
+    "height": 107.000999,
     "width": 43.723,
     "radius": 32.657,
     "heading": 4.938076,
     "seed": 269478,
     "variant": 0,
     "normal": [
-      0.004268,
-      -0.009695,
-      0.999944
+      0,
+      0,
+      1
     ]
   },
   {
@@ -275,7 +275,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -981.343,
     "y": -747.046,
-    "z": -281.926365,
+    "z": -259.966955,
     "height": 119.45,
     "width": 47.432,
     "radius": 34.386,
@@ -283,9 +283,9 @@ export const PREPARED_PLANTS = [
     "seed": 381763,
     "variant": 1,
     "normal": [
-      -0.009578,
-      0.005787,
-      0.999937
+      0,
+      0,
+      1
     ]
   },
   {
@@ -293,7 +293,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -2492.402,
     "y": -452.788,
-    "z": -287.128212,
+    "z": -276.489774,
     "height": 136.529,
     "width": 47.05,
     "radius": 34.786,
@@ -301,9 +301,9 @@ export const PREPARED_PLANTS = [
     "seed": 690863,
     "variant": 0,
     "normal": [
-      0.00509,
-      -0.001574,
-      0.999986
+      0,
+      0,
+      1
     ]
   },
   {
@@ -419,7 +419,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -967.182,
     "y": -451.904,
-    "z": -283.344726,
+    "z": -278.340961,
     "height": 80.062,
     "width": 37.211,
     "radius": 27.752,
@@ -427,9 +427,9 @@ export const PREPARED_PLANTS = [
     "seed": 986977,
     "variant": 1,
     "normal": [
-      -0.00957,
-      0.004737,
-      0.999943
+      -0.053511,
+      -0.0541,
+      0.997101
     ]
   },
   {
@@ -437,7 +437,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -2772.897,
     "y": -512.511,
-    "z": -285.525338,
+    "z": -147.272792,
     "height": 68.643,
     "width": 57.938,
     "radius": 39.535,
@@ -445,9 +445,9 @@ export const PREPARED_PLANTS = [
     "seed": 354251,
     "variant": 0,
     "normal": [
-      0.006961,
-      -0.001985,
-      0.999974
+      0,
+      0,
+      1
     ]
   },
   {
@@ -509,7 +509,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 827.971,
     "y": -1550.489,
-    "z": -280.089192,
+    "z": -238.579894,
     "height": 89.566,
     "width": 39.617,
     "radius": 29.076,
@@ -517,9 +517,9 @@ export const PREPARED_PLANTS = [
     "seed": 698277,
     "variant": 0,
     "normal": [
-      0.005446,
-      -0.011243,
-      0.999922
+      0,
+      0,
+      1
     ]
   },
   {
@@ -545,7 +545,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -780.485,
     "y": -743.996,
-    "z": -280.17719,
+    "z": -279.963983,
     "height": 57.646,
     "width": 34.468,
     "radius": 26.014,
@@ -553,9 +553,9 @@ export const PREPARED_PLANTS = [
     "seed": 763691,
     "variant": 0,
     "normal": [
-      -0.007471,
-      0.006946,
-      0.999948
+      -0.001845,
+      0,
+      0.999998
     ]
   },
   {
@@ -635,7 +635,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -942.127,
     "y": -612.3,
-    "z": -282.298547,
+    "z": -280,
     "height": 90.386,
     "width": 34.075,
     "radius": 26.04,
@@ -643,9 +643,9 @@ export const PREPARED_PLANTS = [
     "seed": 897308,
     "variant": 1,
     "normal": [
-      -0.009875,
-      0.005396,
-      0.999937
+      0,
+      0,
+      1
     ]
   },
   {
@@ -671,7 +671,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -906.164,
     "y": -480.905,
-    "z": -282.609638,
+    "z": -272.945262,
     "height": 99.75,
     "width": 61.645,
     "radius": 42.485,
@@ -679,9 +679,9 @@ export const PREPARED_PLANTS = [
     "seed": 991125,
     "variant": 1,
     "normal": [
-      -0.009838,
-      0.004801,
-      0.99994
+      0,
+      0,
+      1
     ]
   },
   {
@@ -689,7 +689,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -913.183,
     "y": -647.238,
-    "z": -281.824195,
+    "z": -280,
     "height": 89.974,
     "width": 33.406,
     "radius": 25.59,
@@ -697,9 +697,9 @@ export const PREPARED_PLANTS = [
     "seed": 363208,
     "variant": 0,
     "normal": [
-      -0.009875,
-      0.005396,
-      0.999937
+      0,
+      0,
+      1
     ]
   },
   {
@@ -743,7 +743,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -911.743,
     "y": -824.554,
-    "z": -280.810139,
+    "z": -256.999993,
     "height": 114.381,
     "width": 41.609,
     "radius": 30.819,
@@ -751,9 +751,9 @@ export const PREPARED_PLANTS = [
     "seed": 559837,
     "variant": 1,
     "normal": [
-      -0.009568,
-      0.005756,
-      0.999938
+      0,
+      0,
+      1
     ]
   },
   {
@@ -797,7 +797,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 832.153,
     "y": -1378.358,
-    "z": -278.177521,
+    "z": -246.376407,
     "height": 58.601,
     "width": 60.579,
     "radius": 41.428,
@@ -805,9 +805,9 @@ export const PREPARED_PLANTS = [
     "seed": 991099,
     "variant": 0,
     "normal": [
-      0.005414,
-      -0.011168,
-      0.999923
+      0,
+      0,
+      1
     ]
   },
   {
@@ -923,17 +923,17 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 656.363,
     "y": -1268.215,
-    "z": -276.096482,
-    "height": 138.785,
+    "z": -142.837661,
+    "height": 109.837661,
     "width": 42.265,
     "radius": 30.989,
     "heading": 4.234044,
     "seed": 211649,
     "variant": 1,
     "normal": [
-      0.004728,
-      -0.010322,
-      0.999936
+      0,
+      0,
+      1
     ]
   },
   {
@@ -959,7 +959,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -2652.22,
     "y": -627.116,
-    "z": -286.498416,
+    "z": -251.805238,
     "height": 102.703,
     "width": 57.619,
     "radius": 40.568,
@@ -967,9 +967,9 @@ export const PREPARED_PLANTS = [
     "seed": 420580,
     "variant": 1,
     "normal": [
-      0.00616,
-      -0.001206,
-      0.99998
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1139,17 +1139,17 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 522.812,
     "y": -1466.277,
-    "z": -277.553921,
-    "height": 124.973,
+    "z": -140.000999,
+    "height": 107.000999,
     "width": 33.646,
     "radius": 25.884,
     "heading": 1.391733,
     "seed": 393096,
     "variant": 1,
     "normal": [
-      0.004712,
-      -0.010716,
-      0.999931
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1193,7 +1193,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -2718.651,
     "y": -362.62,
-    "z": -285.547975,
+    "z": -280,
     "height": 98.088,
     "width": 55.381,
     "radius": 38.803,
@@ -1201,9 +1201,9 @@ export const PREPARED_PLANTS = [
     "seed": 526207,
     "variant": 0,
     "normal": [
-      0.006788,
-      -0.002552,
-      0.999974
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1229,17 +1229,17 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 579.68,
     "y": -1252.907,
-    "z": -275.616048,
-    "height": 123.655,
+    "z": -148.476799,
+    "height": 115.476799,
     "width": 58.313,
     "radius": 40.965,
     "heading": 1.760247,
     "seed": 319863,
     "variant": 0,
     "normal": [
-      0.003928,
-      -0.010081,
-      0.999941
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1247,7 +1247,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 577,
     "y": -1625.683,
-    "z": -279.567197,
+    "z": -196.471652,
     "height": 133.562,
     "width": 35.359,
     "radius": 27.259,
@@ -1255,9 +1255,9 @@ export const PREPARED_PLANTS = [
     "seed": 794137,
     "variant": 1,
     "normal": [
-      0.005406,
-      -0.01114,
-      0.999923
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1283,7 +1283,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 776.465,
     "y": 1642.807,
-    "z": -280.810105,
+    "z": -276.81216,
     "height": 61.487,
     "width": 64.9,
     "radius": 44.457,
@@ -1291,9 +1291,9 @@ export const PREPARED_PLANTS = [
     "seed": 251023,
     "variant": 1,
     "normal": [
-      -0.002107,
-      0.007609,
-      0.999969
+      -0.097287,
+      0.199033,
+      0.975152
     ]
   },
   {
@@ -1319,7 +1319,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 718.162,
     "y": 1574.786,
-    "z": -280.44327,
+    "z": -279.681509,
     "height": 135.108,
     "width": 32.972,
     "radius": 25.368,
@@ -1327,9 +1327,9 @@ export const PREPARED_PLANTS = [
     "seed": 643286,
     "variant": 1,
     "normal": [
-      -0.002626,
-      0.007112,
-      0.999971
+      -0.044523,
+      0.007105,
+      0.998983
     ]
   },
   {
@@ -1337,7 +1337,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": -1044.848,
     "y": -460.637,
-    "z": -284.034566,
+    "z": -280,
     "height": 57.08,
     "width": 53.313,
     "radius": 37.388,
@@ -1345,9 +1345,9 @@ export const PREPARED_PLANTS = [
     "seed": 592902,
     "variant": 0,
     "normal": [
-      -0.009369,
-      0.00457,
-      0.999946
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1391,7 +1391,7 @@ export const PREPARED_PLANTS = [
     "kind": "frost-feather",
     "x": 642.386,
     "y": -1636.496,
-    "z": -280.044994,
+    "z": -147.277798,
     "height": 68,
     "width": 42.588,
     "radius": 30.747,
@@ -1399,9 +1399,9 @@ export const PREPARED_PLANTS = [
     "seed": 847484,
     "variant": 1,
     "normal": [
-      0.005439,
-      -0.011232,
-      0.999922
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1464,7 +1464,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": 747.045,
     "y": -1297.561,
-    "z": -276.838479,
+    "z": -160.889384,
     "height": 29.815,
     "width": 30.948,
     "radius": 23.063,
@@ -1472,9 +1472,9 @@ export const PREPARED_PLANTS = [
     "seed": 732271,
     "variant": 1,
     "normal": [
-      0.004894,
-      -0.010593,
-      0.999932
+      0.293278,
+      -0.008414,
+      0.95599
     ]
   },
   {
@@ -1482,7 +1482,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -932.895,
     "y": -399.655,
-    "z": -283.248239,
+    "z": -256.999993,
     "height": 62.842,
     "width": 37.201,
     "radius": 27.231,
@@ -1490,9 +1490,9 @@ export const PREPARED_PLANTS = [
     "seed": 441704,
     "variant": 0,
     "normal": [
-      -0.009752,
-      0.004357,
-      0.999943
+      0,
+      -0.00134,
+      0.999999
     ]
   },
   {
@@ -1500,7 +1500,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1714.819,
     "y": -886.428,
-    "z": -286.600047,
+    "z": -271.226936,
     "height": 46.779,
     "width": 24.046,
     "radius": 18.984,
@@ -1508,9 +1508,9 @@ export const PREPARED_PLANTS = [
     "seed": 743956,
     "variant": 1,
     "normal": [
-      -0.004762,
-      0.005685,
-      0.999973
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1554,7 +1554,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1477.712,
     "y": -795.681,
-    "z": -285.767895,
+    "z": -256.999993,
     "height": 50.713,
     "width": 30.733,
     "radius": 23.639,
@@ -1562,9 +1562,9 @@ export const PREPARED_PLANTS = [
     "seed": 404131,
     "variant": 0,
     "normal": [
-      -0.00672,
-      0.005649,
-      0.999961
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1572,7 +1572,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1757.9,
     "y": -946.77,
-    "z": -286.442084,
+    "z": -276.458546,
     "height": 55.074,
     "width": 41.846,
     "radius": 29.58,
@@ -1580,9 +1580,9 @@ export const PREPARED_PLANTS = [
     "seed": 812559,
     "variant": 1,
     "normal": [
-      -0.004517,
-      0.005898,
-      0.999972
+      0.007518,
+      -0.002953,
+      0.999967
     ]
   },
   {
@@ -1608,7 +1608,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": 776.477,
     "y": 467.597,
-    "z": -274.556436,
+    "z": -247.191226,
     "height": 67.729,
     "width": 42.162,
     "radius": 29.658,
@@ -1616,9 +1616,9 @@ export const PREPARED_PLANTS = [
     "seed": 24108,
     "variant": 1,
     "normal": [
-      -0.060395,
-      -0.053106,
-      0.996761
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1662,7 +1662,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1562.572,
     "y": -877.949,
-    "z": -285.811386,
+    "z": -278.70419,
     "height": 34.275,
     "width": 40.663,
     "radius": 29.295,
@@ -1670,9 +1670,9 @@ export const PREPARED_PLANTS = [
     "seed": 117571,
     "variant": 0,
     "normal": [
-      -0.006001,
-      0.006312,
-      0.999962
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1734,7 +1734,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1898.924,
     "y": -905.223,
-    "z": -287.232542,
+    "z": -257.408958,
     "height": 28.529,
     "width": 33.491,
     "radius": 24.566,
@@ -1742,9 +1742,9 @@ export const PREPARED_PLANTS = [
     "seed": 22621,
     "variant": 0,
     "normal": [
-      -0.003373,
-      0.005445,
-      0.999979
+      0.280543,
+      0,
+      0.959842
     ]
   },
   {
@@ -1752,7 +1752,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": 788.822,
     "y": 1701.274,
-    "z": -281.210369,
+    "z": -280.27708,
     "height": 65.077,
     "width": 31.625,
     "radius": 24.334,
@@ -1760,9 +1760,9 @@ export const PREPARED_PLANTS = [
     "seed": 828708,
     "variant": 1,
     "normal": [
-      -0.001742,
-      0.006129,
-      0.99998
+      -0.025769,
+      0.019481,
+      0.999478
     ]
   },
   {
@@ -1843,7 +1843,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1704.73,
     "y": -622.507,
-    "z": -287.791717,
+    "z": -256.999993,
     "height": 51.686,
     "width": 44.092,
     "radius": 31.47,
@@ -1851,9 +1851,9 @@ export const PREPARED_PLANTS = [
     "seed": 325187,
     "variant": 0,
     "normal": [
-      -0.003447,
-      0.003454,
-      0.999988
+      0,
+      0,
+      1
     ]
   },
   {
@@ -1861,7 +1861,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -964.35,
     "y": -696.514,
-    "z": -282.052713,
+    "z": -278.076029,
     "height": 59.958,
     "width": 31.556,
     "radius": 23.987,
@@ -1869,9 +1869,9 @@ export const PREPARED_PLANTS = [
     "seed": 918100,
     "variant": 1,
     "normal": [
-      -0.009654,
-      0.00561,
-      0.999938
+      0.078831,
+      0.10144,
+      0.991713
     ]
   },
   {
@@ -1915,7 +1915,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1997.189,
     "y": -1675.988,
-    "z": -281.38361,
+    "z": -280.585592,
     "height": 69.112,
     "width": 39.301,
     "radius": 28.829,
@@ -1923,9 +1923,9 @@ export const PREPARED_PLANTS = [
     "seed": 278427,
     "variant": 0,
     "normal": [
-      -0.004876,
-      0.010173,
-      0.999936
+      -0.004875,
+      -0.023054,
+      0.999722
     ]
   },
   {
@@ -1969,7 +1969,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -907.881,
     "y": -769.328,
-    "z": -281.090291,
+    "z": -266.090748,
     "height": 26.348,
     "width": 47.955,
     "radius": 33.456,
@@ -1977,9 +1977,9 @@ export const PREPARED_PLANTS = [
     "seed": 198269,
     "variant": 1,
     "normal": [
-      -0.009703,
-      0.005695,
-      0.999937
+      0.238305,
+      0.331763,
+      0.912767
     ]
   },
   {
@@ -1987,7 +1987,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1491.294,
     "y": -963.917,
-    "z": -284.770455,
+    "z": -277.008576,
     "height": 57.576,
     "width": 35.661,
     "radius": 26.872,
@@ -1995,9 +1995,9 @@ export const PREPARED_PLANTS = [
     "seed": 175160,
     "variant": 0,
     "normal": [
-      -0.007029,
-      0.007114,
-      0.99995
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2060,7 +2060,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -2559.059,
     "y": -426.98,
-    "z": -286.708359,
+    "z": -279.554194,
     "height": 32.828,
     "width": 36.371,
     "radius": 26.63,
@@ -2068,9 +2068,9 @@ export const PREPARED_PLANTS = [
     "seed": 179625,
     "variant": 0,
     "normal": [
-      0.005921,
-      -0.002148,
-      0.99998
+      -0.031899,
+      -0.031899,
+      0.998982
     ]
   },
   {
@@ -2097,7 +2097,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -826.712,
     "y": -649.757,
-    "z": -280.978888,
+    "z": -280,
     "height": 30.787,
     "width": 42.097,
     "radius": 30.019,
@@ -2105,9 +2105,9 @@ export const PREPARED_PLANTS = [
     "seed": 688683,
     "variant": 0,
     "normal": [
-      -0.009422,
-      0.003231,
-      0.99995
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2169,7 +2169,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1822.011,
     "y": -798.632,
-    "z": -287.507328,
+    "z": -256.999993,
     "height": 35.93,
     "width": 41.657,
     "radius": 29.588,
@@ -2177,9 +2177,9 @@ export const PREPARED_PLANTS = [
     "seed": 983978,
     "variant": 0,
     "normal": [
-      -0.003353,
-      0.004337,
-      0.999985
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2187,7 +2187,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1765.681,
     "y": -1015.77,
-    "z": -286.025112,
+    "z": -276.339471,
     "height": 28.109,
     "width": 27.763,
     "radius": 21.008,
@@ -2195,9 +2195,9 @@ export const PREPARED_PLANTS = [
     "seed": 718467,
     "variant": 1,
     "normal": [
-      -0.004702,
-      0.006942,
-      0.999965
+      0.004429,
+      0.007518,
+      0.999962
     ]
   },
   {
@@ -2205,7 +2205,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -2721.102,
     "y": -465.687,
-    "z": -285.778724,
+    "z": -228.516787,
     "height": 59.311,
     "width": 39.987,
     "radius": 28.734,
@@ -2213,9 +2213,9 @@ export const PREPARED_PLANTS = [
     "seed": 755178,
     "variant": 0,
     "normal": [
-      0.006752,
-      -0.002136,
-      0.999975
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2241,7 +2241,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1678.74,
     "y": -774.86,
-    "z": -287.033862,
+    "z": -265.568572,
     "height": 55.251,
     "width": 36.877,
     "radius": 27.114,
@@ -2249,9 +2249,9 @@ export const PREPARED_PLANTS = [
     "seed": 339298,
     "variant": 0,
     "normal": [
-      -0.004895,
-      0.004926,
-      0.999976
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2277,7 +2277,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -859.534,
     "y": -737.105,
-    "z": -280.801986,
+    "z": -279.99729,
     "height": 30.993,
     "width": 36.478,
     "radius": 26.567,
@@ -2285,9 +2285,9 @@ export const PREPARED_PLANTS = [
     "seed": 723352,
     "variant": 0,
     "normal": [
-      -0.00918,
-      0.00622,
-      0.999939
+      0.000284,
+      0,
+      1
     ]
   },
   {
@@ -2350,7 +2350,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1033.064,
     "y": -540.847,
-    "z": -283.54422,
+    "z": -280,
     "height": 43.697,
     "width": 41.344,
     "radius": 29.818,
@@ -2358,9 +2358,9 @@ export const PREPARED_PLANTS = [
     "seed": 777789,
     "variant": 0,
     "normal": [
-      -0.009439,
-      0.004868,
-      0.999944
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2531,7 +2531,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1709.461,
     "y": -1063.013,
-    "z": -285.402259,
+    "z": -276.136538,
     "height": 38.247,
     "width": 24.816,
     "radius": 19.433,
@@ -2539,9 +2539,9 @@ export const PREPARED_PLANTS = [
     "seed": 509754,
     "variant": 0,
     "normal": [
-      -0.005288,
-      0.007461,
-      0.999958
+      0,
+      0.001156,
+      0.999999
     ]
   },
   {
@@ -2603,7 +2603,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -2517.357,
     "y": -291.029,
-    "z": -286.608662,
+    "z": -236.008034,
     "height": 65.223,
     "width": 26.125,
     "radius": 20.719,
@@ -2611,9 +2611,9 @@ export const PREPARED_PLANTS = [
     "seed": 31203,
     "variant": 0,
     "normal": [
-      0.005712,
-      -0.002923,
-      0.999979
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2639,7 +2639,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1638.415,
     "y": -721.622,
-    "z": -287.098264,
+    "z": -256.999993,
     "height": 29.933,
     "width": 35.208,
     "radius": 25.831,
@@ -2647,9 +2647,9 @@ export const PREPARED_PLANTS = [
     "seed": 519912,
     "variant": 0,
     "normal": [
-      -0.005189,
-      0.004666,
-      0.999976
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2748,7 +2748,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1821.331,
     "y": -982.038,
-    "z": -286.49678,
+    "z": -276.197498,
     "height": 34.14,
     "width": 34.597,
     "radius": 25.094,
@@ -2756,9 +2756,9 @@ export const PREPARED_PLANTS = [
     "seed": 756138,
     "variant": 0,
     "normal": [
-      -0.004244,
-      0.00614,
-      0.999972
+      0,
+      -0.006042,
+      0.999982
     ]
   },
   {
@@ -2766,7 +2766,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -942.058,
     "y": -538.279,
-    "z": -282.682411,
+    "z": -280,
     "height": 26.035,
     "width": 33.451,
     "radius": 24.695,
@@ -2774,9 +2774,9 @@ export const PREPARED_PLANTS = [
     "seed": 625883,
     "variant": 1,
     "normal": [
-      -0.009919,
-      0.004985,
-      0.999938
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2784,7 +2784,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1871.419,
     "y": -765.922,
-    "z": -287.794002,
+    "z": -256.999993,
     "height": 69.534,
     "width": 34.563,
     "radius": 25.69,
@@ -2792,9 +2792,9 @@ export const PREPARED_PLANTS = [
     "seed": 616586,
     "variant": 0,
     "normal": [
-      -0.002558,
-      0.00422,
-      0.999988
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2821,7 +2821,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1654.21,
     "y": -1074.23,
-    "z": -285.005697,
+    "z": -258.612557,
     "height": 51.022,
     "width": 41.452,
     "radius": 29.801,
@@ -2829,9 +2829,9 @@ export const PREPARED_PLANTS = [
     "seed": 674136,
     "variant": 0,
     "normal": [
-      -0.005686,
-      0.007562,
-      0.999955
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2875,7 +2875,7 @@ export const PREPARED_PLANTS = [
     "kind": "brine-bell",
     "x": -1695.617,
     "y": -952.745,
-    "z": -286.095859,
+    "z": -276.527476,
     "height": 30.683,
     "width": 35.404,
     "radius": 25.86,
@@ -2883,9 +2883,9 @@ export const PREPARED_PLANTS = [
     "seed": 767460,
     "variant": 1,
     "normal": [
-      -0.005436,
-      0.006821,
-      0.999962
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2911,7 +2911,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 783.202,
     "y": 269.944,
-    "z": -275.66471,
+    "z": -275.558926,
     "height": 32.895,
     "width": 28.018,
     "radius": 37.484,
@@ -2919,9 +2919,9 @@ export const PREPARED_PLANTS = [
     "seed": 60839,
     "variant": 1,
     "normal": [
-      -0.075172,
-      0.002643,
-      0.997167
+      -0.108317,
+      -0.030777,
+      0.99364
     ]
   },
   {
@@ -2947,7 +2947,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1893.069,
     "y": -814.877,
-    "z": -287.648485,
+    "z": -256.999993,
     "height": 30.673,
     "width": 26.744,
     "radius": 36.171,
@@ -2955,9 +2955,9 @@ export const PREPARED_PLANTS = [
     "seed": 69728,
     "variant": 1,
     "normal": [
-      -0.003068,
-      0.004466,
-      0.999985
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2965,7 +2965,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1566.815,
     "y": -1041.583,
-    "z": -284.710464,
+    "z": -256.999993,
     "height": 16.476,
     "width": 50.855,
     "radius": 64.97,
@@ -2973,9 +2973,9 @@ export const PREPARED_PLANTS = [
     "seed": 337590,
     "variant": 0,
     "normal": [
-      -0.006416,
-      0.007306,
-      0.999953
+      0,
+      0,
+      1
     ]
   },
   {
@@ -2983,7 +2983,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 830.959,
     "y": -1479.815,
-    "z": -279.309031,
+    "z": -243.022693,
     "height": 36.099,
     "width": 41.791,
     "radius": 54.164,
@@ -2991,9 +2991,9 @@ export const PREPARED_PLANTS = [
     "seed": 628467,
     "variant": 1,
     "normal": [
-      0.00548,
-      -0.011264,
-      0.999922
+      0.721277,
+      0.011171,
+      0.692557
     ]
   },
   {
@@ -3037,7 +3037,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -2757.152,
     "y": -304.73,
-    "z": -285.130695,
+    "z": -280,
     "height": 30.095,
     "width": 29.235,
     "radius": 39.148,
@@ -3045,9 +3045,9 @@ export const PREPARED_PLANTS = [
     "seed": 365355,
     "variant": 0,
     "normal": [
-      0.006956,
-      -0.002706,
-      0.999972
+      0,
+      0,
+      1
     ]
   },
   {
@@ -3073,7 +3073,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1446.798,
     "y": -869.722,
-    "z": -285.097546,
+    "z": -281.965399,
     "height": 18.579,
     "width": 40.626,
     "radius": 52.873,
@@ -3081,9 +3081,9 @@ export const PREPARED_PLANTS = [
     "seed": 553077,
     "variant": 0,
     "normal": [
-      -0.007277,
-      0.006514,
-      0.999952
+      0,
+      0,
+      1
     ]
   },
   {
@@ -3091,7 +3091,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1656.795,
     "y": -871.44,
-    "z": -286.395592,
+    "z": -274.413231,
     "height": 38.071,
     "width": 27.214,
     "radius": 36.913,
@@ -3099,9 +3099,9 @@ export const PREPARED_PLANTS = [
     "seed": 695691,
     "variant": 1,
     "normal": [
-      -0.005087,
-      0.00602,
-      0.999969
+      0.373818,
+      0,
+      0.927502
     ]
   },
   {
@@ -3182,7 +3182,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 723.336,
     "y": -1221.07,
-    "z": -275.918098,
+    "z": -155.401393,
     "height": 20.812,
     "width": 38.292,
     "radius": 49.975,
@@ -3190,9 +3190,9 @@ export const PREPARED_PLANTS = [
     "seed": 792597,
     "variant": 0,
     "normal": [
-      0.004593,
-      -0.01048,
-      0.999935
+      0.255668,
+      0.035497,
+      0.966113
     ]
   },
   {
@@ -3200,7 +3200,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1607.516,
     "y": -951.156,
-    "z": -285.610734,
+    "z": -277.875186,
     "height": 31.001,
     "width": 38.213,
     "radius": 50.075,
@@ -3208,9 +3208,9 @@ export const PREPARED_PLANTS = [
     "seed": 58599,
     "variant": 1,
     "normal": [
-      -0.005848,
-      0.006843,
-      0.999959
+      0.041118,
+      0.325968,
+      0.944486
     ]
   },
   {
@@ -3308,7 +3308,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 887.438,
     "y": -450.491,
-    "z": -270.558224,
+    "z": -266.156787,
     "height": 39.198,
     "width": 35.752,
     "radius": 46.939,
@@ -3316,9 +3316,9 @@ export const PREPARED_PLANTS = [
     "seed": 488568,
     "variant": 1,
     "normal": [
-      -0.012888,
-      -0.004509,
-      0.999907
+      0.319766,
+      -0.004048,
+      0.947488
     ]
   },
   {
@@ -3344,7 +3344,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1544.632,
     "y": -805.098,
-    "z": -286.143393,
+    "z": -277.201325,
     "height": 27.074,
     "width": 37.637,
     "radius": 49.421,
@@ -3352,9 +3352,9 @@ export const PREPARED_PLANTS = [
     "seed": 210104,
     "variant": 1,
     "normal": [
-      -0.006352,
-      0.005989,
-      0.999962
+      -0.216143,
+      -0.245482,
+      0.944998
     ]
   },
   {
@@ -3362,7 +3362,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -997.182,
     "y": -653.149,
-    "z": -282.612988,
+    "z": -279.901896,
     "height": 37.383,
     "width": 29.278,
     "radius": 39.426,
@@ -3370,9 +3370,9 @@ export const PREPARED_PLANTS = [
     "seed": 551084,
     "variant": 0,
     "normal": [
-      -0.009673,
-      0.005591,
-      0.999938
+      0.046163,
+      0.068882,
+      0.996556
     ]
   },
   {
@@ -3380,7 +3380,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 822.394,
     "y": -549.14,
-    "z": -273.126325,
+    "z": -257.210223,
     "height": 16.763,
     "width": 32.95,
     "radius": 43.452,
@@ -3388,9 +3388,9 @@ export const PREPARED_PLANTS = [
     "seed": 855689,
     "variant": 1,
     "normal": [
-      -0.06055,
-      -0.002289,
-      0.998163
+      -0.108749,
+      -0.111339,
+      0.987814
     ]
   },
   {
@@ -3398,7 +3398,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -2783.244,
     "y": -434.943,
-    "z": -285.281195,
+    "z": -196.580769,
     "height": 24.098,
     "width": 34.64,
     "radius": 45.374,
@@ -3406,9 +3406,9 @@ export const PREPARED_PLANTS = [
     "seed": 833189,
     "variant": 0,
     "normal": [
-      0.007002,
-      -0.002399,
-      0.999973
+      0.583969,
+      0.589151,
+      0.558464
     ]
   },
   {
@@ -3434,7 +3434,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1611.445,
     "y": -776.328,
-    "z": -286.685756,
+    "z": -267.611166,
     "height": 31.708,
     "width": 28.04,
     "radius": 37.887,
@@ -3442,9 +3442,9 @@ export const PREPARED_PLANTS = [
     "seed": 781340,
     "variant": 0,
     "normal": [
-      -0.005189,
-      0.005323,
-      0.999972
+      0,
+      -0.373818,
+      0.927502
     ]
   },
   {
@@ -3524,7 +3524,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -2650.037,
     "y": -322.186,
-    "z": -285.893406,
+    "z": -278.10776,
     "height": 22.346,
     "width": 39.72,
     "radius": 51.727,
@@ -3532,9 +3532,9 @@ export const PREPARED_PLANTS = [
     "seed": 750529,
     "variant": 1,
     "normal": [
-      0.006413,
-      -0.002735,
-      0.999976
+      -0.056221,
+      -0.067857,
+      0.99611
     ]
   },
   {
@@ -3560,7 +3560,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 455.339,
     "y": -1328.083,
-    "z": -275.871952,
+    "z": -140.000999,
     "height": 31.253,
     "width": 28.762,
     "radius": 38.786,
@@ -3568,9 +3568,9 @@ export const PREPARED_PLANTS = [
     "seed": 259461,
     "variant": 1,
     "normal": [
-      0.003919,
-      -0.00947,
-      0.999947
+      0,
+      0,
+      1
     ]
   },
   {
@@ -3614,7 +3614,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -2598.103,
     "y": -536.225,
-    "z": -286.689008,
+    "z": -270.382092,
     "height": 28.305,
     "width": 30.839,
     "radius": 41.221,
@@ -3622,9 +3622,9 @@ export const PREPARED_PLANTS = [
     "seed": 352228,
     "variant": 0,
     "normal": [
-      0.005595,
-      -0.001671,
-      0.999983
+      0.261379,
+      0.260409,
+      0.929445
     ]
   },
   {
@@ -3632,7 +3632,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1814.966,
     "y": -878.151,
-    "z": -287.080609,
+    "z": -267.699578,
     "height": 30.834,
     "width": 32.102,
     "radius": 42.432,
@@ -3640,9 +3640,9 @@ export const PREPARED_PLANTS = [
     "seed": 626342,
     "variant": 1,
     "normal": [
-      -0.003592,
-      0.005435,
-      0.999979
+      0,
+      -0.355282,
+      0.934759
     ]
   },
   {
@@ -3813,7 +3813,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -1531.379,
     "y": -924.48,
-    "z": -285.309489,
+    "z": -278.70419,
     "height": 28.287,
     "width": 26.352,
     "radius": 36.022,
@@ -3821,9 +3821,9 @@ export const PREPARED_PLANTS = [
     "seed": 180614,
     "variant": 1,
     "normal": [
-      -0.006632,
-      0.00669,
-      0.999956
+      0,
+      0,
+      1
     ]
   },
   {
@@ -3849,7 +3849,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -821.211,
     "y": -835.588,
-    "z": -279.887683,
+    "z": -273.626501,
     "height": 24.75,
     "width": 49.252,
     "radius": 63.24,
@@ -3857,9 +3857,9 @@ export const PREPARED_PLANTS = [
     "seed": 335585,
     "variant": 1,
     "normal": [
-      -0.009442,
-      0.005563,
-      0.99994
+      0.357728,
+      0.304031,
+      0.882947
     ]
   },
   {
@@ -3886,7 +3886,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 698.267,
     "y": -1653.852,
-    "z": -280.546853,
+    "z": -140.178488,
     "height": 20.313,
     "width": 27.425,
     "radius": 37.047,
@@ -3894,9 +3894,9 @@ export const PREPARED_PLANTS = [
     "seed": 323141,
     "variant": 1,
     "normal": [
-      0.005495,
-      -0.011231,
-      0.999922
+      -0.074848,
+      0,
+      0.997195
     ]
   },
   {
@@ -4031,7 +4031,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -2066.546,
     "y": -1697.012,
-    "z": -281.496323,
+    "z": -279.728001,
     "height": 36.956,
     "width": 26.331,
     "radius": 36.064,
@@ -4039,9 +4039,9 @@ export const PREPARED_PLANTS = [
     "seed": 354835,
     "variant": 1,
     "normal": [
-      -0.004594,
-      0.010025,
-      0.999939
+      0.009438,
+      -0.038696,
+      0.999206
     ]
   },
   {
@@ -4284,7 +4284,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": -2371.375,
     "y": -421.472,
-    "z": -287.645602,
+    "z": -256.999993,
     "height": 30.399,
     "width": 34.646,
     "radius": 45.709,
@@ -4292,9 +4292,9 @@ export const PREPARED_PLANTS = [
     "seed": 208984,
     "variant": 1,
     "normal": [
-      0.004405,
-      -0.001627,
-      0.999989
+      0,
+      0,
+      1
     ]
   },
   {
@@ -4321,7 +4321,7 @@ export const PREPARED_PLANTS = [
     "kind": "glassroot-bloom",
     "x": 824.893,
     "y": 319.856,
-    "z": -272.811964,
+    "z": -267.886949,
     "height": 37.96,
     "width": 29.383,
     "radius": 39.29,
@@ -4329,9 +4329,9 @@ export const PREPARED_PLANTS = [
     "seed": 694701,
     "variant": 1,
     "normal": [
-      -0.069047,
-      0.002855,
-      0.997609
+      -0.034858,
+      -0.198499,
+      0.979481
     ]
   },
   {

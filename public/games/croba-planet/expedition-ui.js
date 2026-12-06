@@ -34,6 +34,15 @@ export function setupExpeditionUI({world,look,document,window,pause,resume,load,
    el('save-indicator').textContent=`Saved · ${active.name}`;if(!quiet)status(`Saved ${active.name}.`);return true;
   }catch(error){el('save-indicator').textContent='Not saved — open Saves';if(!quiet||saves.open)feedback(error);return false;}
  }
+ function loadSlot(id){
+  return load(()=>{
+   const selected=store.load(id);
+   restoreExpedition(world,selected.snapshot,look);
+   active=selected;lastSave=world.elapsed;
+   bag.close();saves.close();crafting.close();building.close();
+   el('save-indicator').textContent=`Loaded · ${active.name}`;
+  });
+ }
  function renderSaves(){
   const list=el('expedition-list');list.replaceChildren();
   try{
@@ -45,7 +54,7 @@ export function setupExpeditionUI({world,look,document,window,pause,resume,load,
     details.textContent=`${Math.floor(entry.elapsedSeconds/60)} minutes explored · ${new Date(entry.updatedAt).toLocaleString()}`;
     row.className='expedition-slot';actions.className='slot-actions';
     const button=(label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>{try{action();}catch(error){feedback(error);}});actions.append(b);};
-    button('Load',()=>{if(isEncounter())throw new Error('Finish the creature encounter before loading.');active=store.load(entry.id);restoreExpedition(world,active.snapshot,look);lastSave=world.elapsed;bag.close();saves.close();crafting.close();building.close();load();el('save-indicator').textContent=`Loaded · ${active.name}`;});
+    button('Load',()=>{if(isEncounter())throw new Error('Finish the creature encounter before loading.');void loadSlot(entry.id).catch(feedback);});
     button('Rename',()=>{const name=el('expedition-name').value;const renamed=store.rename(entry.id,name);if(active?.id===entry.id)active=renamed;status('Expedition renamed.');renderSaves();});
     button('Export',()=>{
      const snapshot=active?.id===entry.id&&safe()?snapshotExpedition(world,look):undefined;
@@ -94,6 +103,9 @@ export function setupExpeditionUI({world,look,document,window,pause,resume,load,
   fresh(){active=null;lastSave=world.elapsed;el('save-indicator').textContent='Not saved · choose Saves';},
   beforeReset(){saveNow(true);},
   latest(){try{return store.list().worlds[0]??null;}catch{return null;}},
-  continueLatest(){try{const latest=store.list().worlds[0];if(!latest)return false;active=store.load(latest.id);restoreExpedition(world,active.snapshot,look);lastSave=world.elapsed;load();el('save-indicator').textContent=`Loaded · ${active.name}`;return true;}catch(error){feedback(error);el('main-menu-status').textContent=error.message;return false;}},
+  async continueLatest(){
+   try{const latest=store.list().worlds[0];return latest?await loadSlot(latest.id):false;}
+   catch(error){feedback(error);el('main-menu-status').textContent=error.message;return false;}
+  },
   getActive:()=>active};
 }

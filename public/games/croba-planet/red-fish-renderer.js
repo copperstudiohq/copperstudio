@@ -3,7 +3,6 @@ import * as THREE from './vendor/three.module.js';
 import { createRedFishAnatomy } from './red-fish-anatomy.js';
 import { createCreatureSurfaceMaps, applyCreatureSurface } from './creature-materials.js';
 import { updateInstancedWindBounds } from './render-visibility.js';
-import { RedFishTendrilRenderer } from './red-fish-tendril-renderer.js';
 import { applyRedFishSkin, redFishAppearance } from './red-fish-skin.js';
 import {getWildlifeRenderPopulation} from './wildlife-lifecycle.js';
 import {getLifecycleScale} from './lifecycle-scale.js';
@@ -67,7 +66,7 @@ function jetMaterial(material,clock,strength){
   return material;
 }
 
-/** Four shared batches draw the eight-eye head, torso, six fins and rear jet.
+/** Three shared batches draw the four-eyed head, torso, six fins and rear jet.
  * Simulation coordinates use 25 units/metre and heading=atan2(vy,vx).
  */
 export class RedFishRenderer {
@@ -78,21 +77,17 @@ export class RedFishRenderer {
     this.group = new THREE.Group(); this.group.name = 'red-crescent-fish';
     this.clock = { value: 0 }; this.strength = { value: 1 };
     this.geometry = createRedFishAnatomy(quality);
-    // The anatomy's rest filaments define the complete model dimensions.
-    // Gameplay draws one connected tube batch from authoritative physics.
-    this.geometry.filaments.dispose(); delete this.geometry.filaments;
     this.surfaceMaps = { skin: createCreatureSurfaceMaps('fish-skin', quality.mobile ? 64 : 128) };
     this.materials = {
       body: applyCreatureSurface(new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true,
         // A camera-mounted dive lamp hits these broad cheeks head-on. Subdued
         // wet-tissue Fresnel prevents a white highlight covering their red.
-        roughness: .7, clearcoat: .18, clearcoatRoughness: .36,
-        ior: 1.28, specularIntensity: .10, metalness: 0 }), this.surfaceMaps.skin, .10),
+        roughness: .61, clearcoat: .18, clearcoatRoughness: .40,
+        ior: 1.33, specularIntensity: .16, metalness: 0 }), this.surfaceMaps.skin, .11),
       eyes: new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true,
         roughness: .16, clearcoat: .7, clearcoatRoughness: .12, metalness: 0, emissiveIntensity: 0 }),
       appendages: swimmingMaterial(this.surfaceMaps.skin, this.clock, this.strength),
     };
-    this.materials.tendrils = applyRedFishSkin(this.materials.body.clone(), true);
     jetMaterial(this.materials.body,this.clock,this.strength);
     applyRedFishSkin(this.materials.body); applyRedFishSkin(this.materials.appendages);
     this.meshes = {};
@@ -107,8 +102,6 @@ export class RedFishRenderer {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = true;
       mesh.castShadow = false; mesh.receiveShadow = true; this.meshes[name] = mesh; this.group.add(mesh);
     }
-    this.tendrils = new RedFishTendrilRenderer(this.capacity, this.materials.tendrils, quality);
-    this.group.add(this.tendrils.mesh);
     this.pose = new THREE.Object3D(); this.selected = [];
     this.candidatePool=Array.from({length:this.capacity},()=>({animal:null,distance:0}));this.candidates=[];
     this.meshList=Object.values(this.meshes);this.meshEntries=Object.entries(this.meshes);
@@ -153,13 +146,11 @@ export class RedFishRenderer {
     }
     candidates.length=candidateCount;candidates.sort(nearestFirst);
     this.selected.length = 0;
-    this.tendrils.begin();
     let small = 0, large = 0, maximumLength = 0;
     for (const { animal } of candidates) {
       const length=animal.lengthMeters*getLifecycleScale(animal),big=length>1;
       if (camera && (big ? large >= (mobile ? 2 : 6) : small >= (mobile ? 20 : 48))) continue;
       big ? large++ : small++; this.selected.push(animal.id);
-      this.tendrils.fish(animal, reducedMotion);
       maximumLength = Math.max(maximumLength,length);
       this.pose.position.set(animal.x / 25, animal.z / 25, animal.y / 25);
       this.pose.rotation.set(animal.pitch ?? 0, -animal.heading - Math.PI / 2, 0, 'YXZ');
@@ -173,21 +164,19 @@ export class RedFishRenderer {
       for(const attribute of this.thrustAttributes)attribute.setX(index,thrust);
     }
     this.group.visible = this.selected.length > 0;
-    this.tendrils.finish();
     for (const attribute of this.appearanceAttributes) uploadAttributePrefix(attribute,this.selected.length);
     for (const attribute of this.thrustAttributes) uploadAttributePrefix(attribute,this.selected.length);
     for (const [name, mesh] of this.meshEntries) {
       mesh.count = this.selected.length; mesh.visible = mesh.count > 0;uploadAttributePrefix(mesh.instanceMatrix,mesh.count);
       if (mesh.count) {
-        updateInstancedWindBounds(mesh, name === 'fins' || name === 'filaments' ? .018 : name==='body'?.008:0, 0);
-        if (name === 'fins' || name === 'filaments') mesh.boundingSphere.radius += .012 * maximumLength;
+        updateInstancedWindBounds(mesh, name === 'fins' ? .018 : name==='body'?.008:0, 0);
+        if (name === 'fins') mesh.boundingSphere.radius += .012 * maximumLength;
       }
     }
   }
 
   dispose() {
     if (this.disposed) return; this.disposed = true; this.group.removeFromParent();
-    this.tendrils.dispose();
     Object.values(this.meshes).forEach(mesh => mesh.dispose());
     Object.values(this.geometry).forEach(geometry => geometry.dispose());
     Object.values(this.materials).forEach(material => material.dispose());

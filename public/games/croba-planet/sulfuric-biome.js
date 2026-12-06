@@ -4,6 +4,7 @@ import {SULFURIC_GRID as GRID,SULFURIC_VENTS} from './sulfuric-biome-data.js';
 import {FLAT_SULFURIC_HEIGHTS} from './flat-sulfuric-terrain-data.js';
 import {NEW_PERIMETER_BOUNDS,isInsidePerimeter,closestPerimeterPoint} from './world-perimeter.js';
 import {getSulfuricTerrainHeight} from './sulfur-west-extension.js';
+import {getSulfurArchSupport,isSulfurArchCanyon} from './sulfur-arch-canyon.js';
 export {getSulfuricTerrainHeight} from './sulfur-west-extension.js';
 
 export const SULFURIC_LAND=Object.freeze({id:'sulfuric-land',name:'Sulfuric Land',...GRID});
@@ -89,7 +90,10 @@ export function resolveSulfuricRocks(player,radius=5){
     if(length>=reach)continue;
     player.x=x+(length?dx/length:1)*(reach+.01);player.y=y+(length?dy/length:0)*(reach+.01);
   }
-  if(!player.swimming&&!player.jumping&&!player.falling)player.z=getSulfuricGround(player.x,player.y)??player.z;
+  if(!player.swimming&&!player.jumping&&!player.falling){
+    const floor=getSulfuricGround(player.x,player.y),support=isSulfurArchCanyon(player.x,player.y)?getSulfurArchSupport(player.x,player.y,player.z,8):null;
+    if(support)player.z=Math.max(floor??-Infinity,support.z);else if(floor!==null)player.z=floor;
+  }
 }
 
 export function createSulfuricTerrainData(){

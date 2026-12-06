@@ -3,13 +3,16 @@ import {createWorldRockGeometry,getWorldRockPose} from './world-rock-geometry.js
 import {applyRockWearNormals} from './weathered-rock-geometry.js';
 import {BLUE_OCEAN_START_X} from './terrain.js';
 import {shellFieldBlend} from './shell-field.js';
+import {isArcticReferenceGround} from './arctic-reference-materials.js';
 
-const HABITATS=Object.freeze({cold:'cold',forest:'forest',marine:'marine',sulfur:'forest',warm:'forest'});
-const TINTS=Object.freeze({cold:[0xd3d9dc,0xe4e2da,0xc9d2d8],forest:[0xe5d1b9,0xd2c2ac,0xf0dcc5],marine:[0xc9d1d2,0xd9d0c2,0xd1c8be]});
+const HABITATS=Object.freeze({cold:'cold',forest:'forest',marine:'marine',sulfur:'sulfur',warm:'forest'});
+const TINTS=Object.freeze({cold:[0xd3d9dc,0xe4e2da,0xc9d2d8],forest:[0xe5d1b9,0xd2c2ac,0xf0dcc5],marine:[0xc9d1d2,0xd9d0c2,0xd1c8be],sulfur:[0x7d817c,0x676f6f,0xa39b6e],kelp:[0xd8b38f,0xc89b75,0xe0b28f],spires:[0x767f86,0x909a9f,0x657277]});
 
 function bucket(rock){
- const habitat=HABITATS[rock.habitat];
+ let habitat=HABITATS[rock.habitat];
  if(!habitat)throw new TypeError(`World rock ${rock.id??'(unnamed)'} has an unknown habitat: ${rock.habitat}.`);
+ if(rock.finish==='kelp'||rock.finish==='spires')habitat=rock.finish;
+ else if(habitat==='marine'&&isArcticReferenceGround(rock.x,rock.y))habitat='cold';
  if(!Number.isInteger(rock.style)||rock.style<0||rock.style>2)throw new RangeError(`World rock ${rock.id??'(unnamed)'} needs style 0, 1 or 2.`);
  return `${habitat}:${rock.style}`;
 }
@@ -20,7 +23,7 @@ function bucket(rock){
 export class WorldRockRenderer{
  /** @param {THREE.Object3D} scene @param {{rock?:THREE.MeshStandardMaterial}} materials
   * @param {import('./world-rock-geometry.js').WorldRock[]} rocks */
- constructor(scene,materials={},rocks=[]){
+ constructor(scene,materials={},rocks=[],{decorateMaterial}={}){
   if(!scene?.add||!Array.isArray(rocks))throw new TypeError('World rocks require a scene and an authored rock array.');
   this.group=new THREE.Group();this.group.name='prepared-world-rocks';this.meshes=[];this.materials=[];this.geometries=[];this.disposed=false;
   const pose=new THREE.Object3D(),batches=new Map();
@@ -37,6 +40,7 @@ export class WorldRockRenderer{
     material.flatShading=false;
     material.roughness=Math.max(.84,material.roughness??.9);material.metalness=Math.min(.04,material.metalness??.01);
     if(habitat==='marine')material.color.setHex(0xffffff);
+    decorateMaterial?.(material,{habitat});
     surfaces.set(habitat,material);this.materials.push(material);
    }
    const mesh=new THREE.InstancedMesh(geometry,material,entries.length);mesh.name=`world-rocks-${habitat}-${style}`;

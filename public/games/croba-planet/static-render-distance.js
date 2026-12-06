@@ -42,7 +42,7 @@ function prepare(mesh){
  for(const chunk of cells.values())for(const [material,indices]of chunk.indices)chunk.indices.set(material,new Uint32Array(indices));
  const index=new THREE.BufferAttribute(new Uint32Array(Math.max(sourceCount,selectedCount)),1).setUsage(THREE.DynamicDrawUsage);
  for(let i=0;i<sourceCount;i++)index.array[i]=sourceAt(i);
- return{mesh,geometry,sourceIndex,sourceCount,originalGroups,originalRange,materials,index,chunks:[...cells.values()],initialized:false,
+ return{mesh,geometry,sourceIndex,sourceCount,originalGroups,originalRange,materials,index,chunks:[...cells.values()],initialized:false,castShadow:mesh.castShadow,
   drawGroups:materials.map(materialIndex=>({start:0,count:0,materialIndex})),indexRange:{start:0,count:0}};
 }
 
@@ -62,28 +62,41 @@ export class StaticRenderDistance{
   this.entries=meshes.map(prepare);this.disposed=false;
   this.matrix=new THREE.Matrix4();this.frustum=new THREE.Frustum();this.position=new THREE.Vector3();this.direction=new THREE.Vector3();
   this.viewWorld=new THREE.Matrix4();this.projection=new THREE.Matrix4();this.maxDistance=NaN;this.fogDepth=NaN;this.invalidated=true;
+  this.shadowFrustum=new THREE.Frustum();this.shadowWorld=new THREE.Matrix4();this.shadowProjection=new THREE.Matrix4();this.shadowEnabled=false;
   for(const entry of this.entries)entry.geometry.setIndex(entry.index);
  }
 
- /** @param {import('./vendor/three.module.js').Camera} camera @param {number} [maxDistance] @param {number} [fogDensity] */
- update(camera,maxDistance=Infinity,fogDensity=0){
+ /** @param {import('./vendor/three.module.js').Camera} camera @param {number} [maxDistance] @param {number} [fogDensity]
+  * @param {import('./vendor/three.module.js').Camera|null} [shadowCamera] Retains nearby off-view casters in its frustum. */
+ update(camera,maxDistance=Infinity,fogDensity=0,shadowCamera=null){
   if(this.disposed)return false;
   if(!camera?.isCamera)throw new TypeError('Static render distance requires a camera.');
+  if(shadowCamera&&!shadowCamera.isCamera)throw new TypeError('Static shadow culling requires a camera.');
   if(typeof maxDistance!=='number'||Number.isNaN(maxDistance)||maxDistance<0)throw new RangeError('Render distance must be nonnegative.');
   camera.updateMatrixWorld();
+  if(shadowCamera)shadowCamera.updateMatrixWorld();
   const fogDepth=fogVisibilityDepth(fogDensity);
+  const shadowEnabled=Boolean(shadowCamera),sameShadow=shadowEnabled===this.shadowEnabled&&(!shadowCamera||this.shadowWorld.equals(shadowCamera.matrixWorld)&&this.shadowProjection.equals(shadowCamera.projectionMatrix));
+  let sameCasters=true;if(shadowCamera)for(const entry of this.entries)if(entry.castShadow!==entry.mesh.castShadow){sameCasters=false;break;}
   if(!this.invalidated&&maxDistance===this.maxDistance&&fogDepth===this.fogDepth
-   &&this.viewWorld.equals(camera.matrixWorld)&&this.projection.equals(camera.projectionMatrix))return false;
+   &&sameShadow&&sameCasters&&this.viewWorld.equals(camera.matrixWorld)&&this.projection.equals(camera.projectionMatrix))return false;
   this.invalidated=false;this.maxDistance=maxDistance;this.fogDepth=fogDepth;
+  this.shadowEnabled=shadowEnabled;
+  if(shadowCamera){
+   this.shadowWorld.copy(shadowCamera.matrixWorld);this.shadowProjection.copy(shadowCamera.projectionMatrix);
+   this.matrix.multiplyMatrices(shadowCamera.projectionMatrix,shadowCamera.matrixWorldInverse);this.shadowFrustum.setFromProjectionMatrix(this.matrix);
+  }
   this.viewWorld.copy(camera.matrixWorld);this.projection.copy(camera.projectionMatrix);
   this.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   this.frustum.setFromProjectionMatrix(this.matrix);camera.getWorldPosition(this.position);camera.getWorldDirection(this.direction);
   let uploaded=false;
   for(const entry of this.entries){
    let changed=!entry.initialized;
+   entry.castShadow=entry.mesh.castShadow;
    for(const chunk of entry.chunks){
     const visible=chunk.bounds.distanceToPoint(this.position)<=maxDistance
-     &&boxViewDepth(chunk.bounds,this.position,this.direction)<fogDepth&&this.frustum.intersectsBox(chunk.bounds);
+     &&((boxViewDepth(chunk.bounds,this.position,this.direction)<fogDepth&&this.frustum.intersectsBox(chunk.bounds))
+      ||(shadowCamera&&entry.mesh.castShadow&&this.shadowFrustum.intersectsBox(chunk.bounds)));
     if(visible!==chunk.visible)changed=true;chunk.visible=visible;
    }
    if(!changed)continue;

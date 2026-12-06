@@ -2,8 +2,11 @@ import * as THREE from './vendor/three.module.js';
 import {createWeatheredRockGeometry} from './weathered-rock-geometry.js';
 import {PREPARED_SEABED_STONES as ORIGINAL_STONES} from './seabed-stone-data.js';
 import {SHELL_FIELD_STONES} from './shell-field-placements.js';
-export const PREPARED_SEABED_STONES=Object.freeze(ORIGINAL_STONES.map(stone=>SHELL_FIELD_STONES[stone.id]
-  ?Object.freeze({...stone,...SHELL_FIELD_STONES[stone.id]}):stone));
+import {getSeabedHeight} from './seabed.js';
+export const PREPARED_SEABED_STONES=Object.freeze(ORIGINAL_STONES.map(stone=>{
+ const placement={...stone,...SHELL_FIELD_STONES[stone.id]};
+ return Object.freeze({...placement,z:getSeabedHeight(placement.x,placement.y)+2});
+}));
 
 /** Rendering and climbing use the same exact low-poly stone prototype. */
 export function createSeabedStoneGeometry(){return createWeatheredRockGeometry(1,{centered:true});}

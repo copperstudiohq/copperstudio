@@ -61,20 +61,54 @@ export function resolveBasinWalls(world){
  }
 }
 
-/** One merged, unanimated glacier-ridge draw; snow caps and fractured flanks. */
+const RIDGE_PROFILE=[
+ [-1,-.08],[-.92,.17],[-.70,.47],[-.39,.81],[-.15,.96],
+ [0,1],[.18,.93],[.44,.75],[.69,.49],[.89,.21],[1,-.08],
+];
+const adjoining=(a,b)=>a&&b&&a.ridgeIndex===b.ridgeIndex&&Math.hypot(a.to.x-b.from.x,a.to.y-b.from.y)<.001;
+
+/** Continuous rounded cross sections with exposed ice under drifted caps. */
 export function createBasinWallGeometry(platforms){
- const positions=[],colors=[],ice=new THREE.Color(0xb9d9e3),snow=new THREE.Color(0xf5f8fa);
- const tri=(a,b,c,color)=>{for(const p of [a,b,c]){positions.push(p[0]/25,p[2]/25,p[1]/25);colors.push(color.r,color.g,color.b);}};
- for(const s of getBasinWallSegments(platforms)){
-  const dx=s.to.x-s.from.x,dy=s.to.y-s.from.y,length=Math.hypot(dx,dy),nx=-dy/length,ny=dx/length;
-  const corners=(p,top)=>{
-   const width=s.width*(top ? .40+.20*Math.sin(p.x*.017+p.y*.013)**2 : 1);
-   return [-1,1].map(side=>[p.x+nx*width*side,p.y+ny*width*side,p.z+(top?s.height:-4)]);
-  };
-  const a=corners(s.from,false),b=corners(s.to,false),c=corners(s.from,true),d=corners(s.to,true);
-  for(const side of [0,1]){tri(a[side],b[side],c[side],ice);tri(b[side],d[side],c[side],ice);}
-  tri(c[0],d[0],c[1],snow);tri(c[1],d[0],d[1],snow);
-  tri(a[0],c[0],a[1],ice);tri(a[1],c[0],c[1],ice);tri(b[0],b[1],d[0],ice);tri(b[1],d[1],d[0],ice);
+ const positions=[],colors=[],indices=[],segments=getBasinWallSegments(platforms),count=RIDGE_PROFILE.length;
+ const ice=new THREE.Color(0x9ccbdc),snow=new THREE.Color(0xf4f8fc),tint=new THREE.Color();
+ const vertex=(x,y,z,cover)=>{
+  const index=positions.length/3;positions.push(x/25,z/25,y/25);
+  tint.copy(ice).lerp(snow,cover);colors.push(tint.r,tint.g,tint.b);return index;
+ };
+ let last=-1;
+ for(const [index,s] of segments.entries()){
+  const previous=segments[index-1],next=segments[index+1],start=!adjoining(previous,s),end=!adjoining(s,next);
+  const dx=s.to.x-s.from.x,dy=s.to.y-s.from.y;
+  const fromHeight=start?s.height*.73:(previous.height+s.height)/2;
+  const toHeight=end?s.height*.73:(s.height+next.height)/2;
+  const span=Math.hypot(dx,dy),steps=Math.max(2,Math.ceil(span/34/2)*2);
+  const tip=Math.min(s.width*.89,span*.64)/span;
+  const stations=Array.from({length:steps+(start?1:0)},(_,i)=>(i+(start?0:1))/steps);
+  if(start)stations.unshift(-tip,-tip*.63,-tip*.30);
+  if(end)stations.push(1+tip*.30,1+tip*.63,1+tip);
+  for(const [station,t]of stations.entries()){
+   const x=s.from.x+dx*t,y=s.from.y+dy*t,along=THREE.MathUtils.clamp(t,0,1);
+   const overrun=Math.abs(t-along),iceSurface=overrun>0?highestIceAt(platforms,x,y):null;
+   const z=iceSurface?getIceSurfaceHeight(iceSurface,x,y):THREE.MathUtils.lerp(s.from.z,s.to.z,along);
+   const taper=1-THREE.MathUtils.smoothstep(overrun/tip,0,1);
+   const tx=along===1&&!end?next.to.x-s.from.x:dx,ty=along===1&&!end?next.to.y-s.from.y:dy;
+   const length=Math.hypot(tx,ty),nx=-ty/length,ny=tx/length;
+   const crest=THREE.MathUtils.lerp(along<.5?fromHeight:toHeight,s.height,1-2*Math.abs(along-.5));
+   const first=positions.length/3,phase=x*.037+y*.024;
+   for(const [side,fraction] of RIDGE_PROFILE){
+    const wear=Math.sin(phase+side*2.7)*Math.sin(phase*.59-side*1.9);
+    const cross=side*s.width*(.94+.06*wear)*(.22+.78*taper),rise=fraction+Math.abs(side)*(1-Math.abs(side))*.34*wear;
+    vertex(x+nx*cross,y+ny*cross,z+crest*(rise*taper-.07*(1-taper)),THREE.MathUtils.smoothstep(rise+.15*wear,.60,.98));
+   }
+   if(last>=0&&!(start&&station===0))for(let i=0;i<count-1;i++){
+    const a=last+i,b=first+i;
+    indices.push(a,a+1,b,a+1,b+1,b);
+   }
+   last=first;
+  }
  }
- const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();geometry.computeBoundingSphere();return geometry;
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();return geometry;
 }

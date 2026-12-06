@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sulfur Canyon · Croba Planet</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#29261b;color:#f5edda;font:16px system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh}header,footer{position:fixed;left:0;right:0;z-index:2;padding:20px 24px}header{top:0;background:linear-gradient(#17170ee8,transparent)}footer{bottom:0;background:linear-gradient(transparent,#17170ee8);pointer-events:none}h1{font-size:24px;margin:0 0 7px}p{margin:5px 0;color:#d0c8ae}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}button,a{font:inherit;color:#f5edda;background:#29281de8;border:1px solid #a69b73;border-radius:8px;padding:10px 14px;text-decoration:none;cursor:pointer}button:focus-visible,a:focus-visible{outline:2px solid #a6e3cb;outline-offset:3px}#error{color:#ffb7a7}@media(max-width:600px){header,footer{padding:14px}h1{font-size:21px}button,a{font-size:14px;padding:9px 11px}}</style></head>
+<body><header><h1>CROBA PLANET · Sulfur Canyon</h1><p id="view-name">Western Sulfuric Land</p><div class="controls"><button id="next">Next view</button><button id="walk" aria-pressed="false">Walk the canyon</button><button id="animate" aria-pressed="false">Animate</button><a href="./">Play Croba</a></div></header><canvas id="world" aria-label="Explorable sulfur canyon with orange rock, crystalline banks and turquoise pools"></canvas><footer><p id="status" role="status">Preparing the canyon…</p><p>Orange rock, mineral shelves, geothermal pools and hanging roots.</p><p id="error" role="alert"></p></footer>
+<script type="module">
+import {Scene} from './scene.js';
+import {createWorld,updateWorld} from './world.js';
+import {SULFUR_ARCH_CANYON as LOCATION,SULFUR_ARCH_POOLS,getSulfurArchGround} from './sulfur-arch-canyon.js';
+import {getSulfuricGround} from './sulfuric-biome.js';
+const pool=SULFUR_ARCH_POOLS[0];
+const views=[...LOCATION.previews,{id:'underwater',player:{x:pool.x,y:pool.y,z:pool.bed+5},target:{x:pool.x+80,y:pool.y,z:pool.level-10},swimming:true},
+  {id:'geothermal',player:{x:7120,y:-14200,z:getSulfuricGround(7120,-14200)+19},target:{x:6110,y:-14610,z:52},geyserTime:12},
+  {id:'geyser',player:{x:7025,y:-14320,z:getSulfuricGround(7025,-14320)+7},target:{x:6790,y:-14350,z:78},geyserTime:20}];
+const names={canyon:'Open Sulfur Canyon',crystals:'Broken crystalline banks',pools:'Turquoise geothermal pools',underwater:'Inside the geothermal pool',geothermal:'Eastern geothermal flats',geyser:'Geyser foam and spray'};
+const requested=new URLSearchParams(location.search).get('view');
+let index=Math.max(0,views.findIndex(v=>v.id===(requested==='arches'?'canyon':requested))),scene,world,time=0,frame=0,last=0,animating=false,walking=false;
+const status=document.querySelector('#status'),animate=document.querySelector('#animate'),walk=document.querySelector('#walk');
+function draw(dt=0){
+  scene.draw(world,time,dt,walking);status.textContent=walking?'Following the western canyon path':animating?'Sulfuric Land · Live movement':'Sulfuric Land · Paused preview';
+  status.dataset.render=JSON.stringify({calls:scene.renderer.info.render.calls,triangles:scene.renderer.info.render.triangles,textures:scene.renderer.info.memory.textures,x:world.player.x,y:world.player.y,z:world.player.z,underwater:world.player.underwater});
+}
+function viewpoint(){
+  const view=views[index];Object.assign(world.player,view.player,{swimming:Boolean(view.swimming),underwater:Boolean(view.swimming),jumping:false,falling:false});
+  time=view.geyserTime??0;world.elapsed=time;
+  const dx=view.target.x-view.player.x,dy=view.target.y-view.player.y,dz=view.target.z-view.player.z-36;
+  scene.setLook(Math.atan2(dx,-dy),Math.atan2(dz,Math.hypot(dx,dy)));document.querySelector('#view-name').textContent=names[view.id]??view.id;draw();
+}
+function stop(){animating=false;walking=false;cancelAnimationFrame(frame);animate.textContent='Animate';animate.setAttribute('aria-pressed','false');walk.textContent='Walk the canyon';walk.setAttribute('aria-pressed','false');if(scene&&world)draw();}
+function loop(now){
+  if(!animating||document.hidden)return;
+  if(now-last>=1000/15){
+    last=now;
+    if(walking){
+      for(let tick=0;tick<2;tick++)updateWorld(world,{x:-1,y:0},1/30);
+      time=world.elapsed;if(world.player.x<=-3550){stop();return;}
+    }else{time+=1/15;world.elapsed=time;}
+    draw(1/15);
+  }
+  frame=requestAnimationFrame(loop);
+}
+function start(){animating=true;animate.textContent='Pause';animate.setAttribute('aria-pressed','true');last=0;frame=requestAnimationFrame(loop);}
+document.querySelector('#next').onclick=()=>{stop();index=(index+1)%views.length;viewpoint();};
+animate.onclick=()=>{if(animating)stop();else start();};
+walk.onclick=()=>{if(walking){stop();return;}stop();index=0;viewpoint();Object.assign(world.player,{y:LOCATION.walkwayY,z:getSulfurArchGround(views[0].player.x,LOCATION.walkwayY)});walking=true;walk.textContent='Stop walking';walk.setAttribute('aria-pressed','true');scene.setLook(-Math.PI/2,.10);start();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});window.addEventListener('resize',()=>{if(scene&&world){scene.resize();draw();}});
+window.addEventListener('pagehide',()=>{stop();scene?.dispose();},{once:true});
+try{world=createWorld();scene=new Scene(document.querySelector('#world'),{onInvalidate:()=>{if(scene&&world&&!animating&&!document.hidden)draw();}});scene.setRenderDistance(140);viewpoint();}catch(error){status.textContent='The canyon preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba sulfur canyon preview:',error);}
+</script></body></html>

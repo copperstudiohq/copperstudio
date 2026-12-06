@@ -337,7 +337,7 @@ export class GameUI {
       : story ? `STORY // ${storyView.chapterLabel.split(' // ')[0]} · ${storyView.levelLabel}`.toUpperCase()
       : survival ? `SURVIVED ${clock(state.survival?.elapsed ?? state.elapsed)}` : `WAVE ${String(wave).padStart(3, '0')} // ${gameMode === 'practice' ? 'PRACTICE' : 'ENDLESS'}`);
     let encounterLabel;
-    if (mode === 'menu') encounterLabel = gameMode === 'story' ? 'A CAPTIVE’S ESCAPE · TWO CHAPTERS' : 'SIX MODES · FOUR ARENAS + 2D WORM';
+    if (mode === 'menu') encounterLabel = gameMode === 'story' ? 'A CAPTIVE’S ESCAPE · TWO CHAPTERS' : 'EIGHT MODES · ARENA, WORM & CITY';
     else if (story) encounterLabel = `${storyView.levelLabel} · ${story.levelName}`.toUpperCase();
     else if (gameMode === 'practice') encounterLabel = state.practiceTarget === 'mech-spider-tank-ultra'
       ? 'ULTRA PRACTICE · FACTORIES ACTIVE' : 'SOLO PRACTICE · NO EXTRA SPAWNS';

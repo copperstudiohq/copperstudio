@@ -3,7 +3,7 @@ import {PlantMesh} from './plant-mesh.js';
 
 /** Dark waxy stems, pale yellow areoles and red leaves share one opaque pass. */
 export const SULFUR_CACTUS_COLORS=Object.freeze({
-  green:0x274b36,purple:0x513255,root:0x303f2a,bark:0x756b60,knob:0xe6b837,spine:0xf0d18a,leaf:0xb93041,
+  green:0x31432b,purple:0x4b3147,root:0x57493c,bark:0x756b60,knob:0xd9ae57,spine:0xeac88e,leaf:0xa0263a,
 });
 const TAU=Math.PI*2,V=(x,y,z)=>new THREE.Vector3(x,y,z);
 
@@ -50,35 +50,40 @@ export function createSulfurCactusGeometry(variant=0){
   }
   wood([V(pods[1][0]+.22,1.30,.02),V(.57,1.22,-.015),V(.78,1.30,-.05),V(1.03,1.35,-.02)],.045,.034,1,4);
   for(let root=0;root<6;root++){
-    const angle=root/6*TAU+variant*.53,length=.57+(root%3)*.10;
-    mesh.tube([V(Math.cos(angle)*.07,.23,Math.sin(angle)*.07),
-      V(Math.cos(angle)*length*.56,.075,Math.sin(angle)*length*.56),
-      V(Math.cos(angle)*length,.015,Math.sin(angle)*length)], [.10,.065,.008],palette.root,6);
+    const angle=root/6*TAU+variant*.53,length=.58+(root%3)*.10;
+    const along=(fraction,height,bend=0)=>V(Math.cos(angle+bend)*length*fraction,height,Math.sin(angle+bend)*length*fraction);
+    const elbow=along(.59,.072,.15);
+    mesh.tube([along(.09,.24),along(.36,.115,-.09),elbow,along(.84,.032,.04),along(1,.012,-.11)],
+      [.077,.053,.038,.019,.004],(u,t)=>bark.clone().lerp(new THREE.Color(palette.root),.32+.17*Math.sin(u*19+t*TAU*3)).getHex(),5);
+    const fork=along(1.09,.013,.27+root%2*.13);
+    mesh.tube([elbow,elbow.clone().lerp(fork,.56).setY(.029),fork],[.027,.013,.0035],palette.root,4);
   }
   pods.forEach(([x,y,z,rx,ry,rz],index)=>{
-    const base=green.clone().lerp(purple,((index+variant)%3)/2);
+    const base=(index+variant)%2?green.clone():purple.clone();
     const start=mesh.positions.length/3;
     mesh.grid(10,16,(u,v)=>{
-      const a=v*TAU,rib=1+.09*Math.cos(a*8),bulge=Math.sin(u*Math.PI);
+      const a=v*TAU,rib=1+.045*Math.cos(a*8+.4*u)+.025*Math.cos(a*3+index),bulge=Math.sin(u*Math.PI);
       return V(x+Math.cos(a)*rx*bulge*rib,y+Math.cos(u*Math.PI)*ry,z+Math.sin(a)*rz*bulge*rib);
-    },(u,v)=>base.clone().multiplyScalar(.86+.14*Math.cos(v*TAU*8)+.06*Math.sin(u*19+v*31)).getHex());
+    },(u,v)=>base.clone().multiplyScalar(.89+.08*Math.cos(v*TAU*8)+.06*Math.sin(u*31+v*39)).getHex());
     padSurfaces.push({start,count:mesh.positions.length/3-start});
     // Two staggered rings read as yellow cactus knobs from every side.
     for(let row=0;row<2;row++)for(let knob=0;knob<6;knob++){
       const a=knob/6*TAU+row*.43+index*.17,h=row?.34:-.30,bulge=Math.sqrt(1-h*h);
       const normal=V(Math.cos(a),.22,Math.sin(a)).normalize();
       const center=V(x+Math.cos(a)*rx*bulge*1.04,y+ry*h,z+Math.sin(a)*rz*bulge*1.04);
-      mesh.ellipsoid(center,V(.047,.046,.047),palette.knob,{segments:6,rings:3});
-      mesh.tube([center,center.clone().addScaledVector(normal,.075+(knob%2)*.025)], [.020,0],palette.spine,4);
+      const size=.037+.012*Math.sin(a*7+index)**2;
+      mesh.ellipsoid(center,V(size*.92,size*1.12,size),palette.knob,{segments:5,rings:3});
+      mesh.tube([center,center.clone().addScaledVector(normal,size+.018)], [.012,0],palette.spine,4);
     }
   });
   for(const index of [3,4]){
     const [x,y,z,,height]=pods[index],root=V(x,y+height*.73,z);
-    for(let leaf=0;leaf<5;leaf++){
-      const a=leaf/5*TAU+index*.31+variant*.24,length=index===3?.46:.34;
-      mesh.leaf(root,V(x+Math.cos(a)*length,y+height+.18+(leaf%2)*.11,z+Math.sin(a)*length),.105,
+    const leaves=index===3?7:5;
+    for(let leaf=0;leaf<leaves;leaf++){
+      const a=leaf/leaves*TAU+index*.31+variant*.24,length=(index===3?.57:.36)*(.86+.14*Math.sin(leaf*2.7)**2);
+      mesh.leaf(root,V(x+Math.cos(a)*length,y+height+.15+(leaf%2)*.11,z+Math.sin(a)*length),.078,
         (u,v)=>red.clone().multiplyScalar(.74+.31*Math.sin(u*Math.PI)+.10*(1-Math.abs(v*2-1))).getHex(),
-        {segments:4,columns:2,curve:.055,cup:.18,twist:.09});
+        {segments:5,columns:2,curve:.045,cup:.27,twist:.20});
     }
   }
   const geometry=mesh.geometry({normalizeHeight:false});

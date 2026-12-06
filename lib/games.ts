@@ -6,6 +6,7 @@ export const games = [
     description: [
       "Your spaceship lies broken on an alien glacier, and the only way to understand this world is to step outside. Cross windblown ice islands, swim beneath their spiked undersides, and follow blue coral and glowing plants into a deep cobalt ocean. Beyond the frozen coast, the Violet Spruce Forest offers a completely different landscape to explore.",
       "This is a first-person expedition built around curiosity and survival. Watch your suit’s warmth and integrity, plan each dive around your oxygen, and use your map to learn the way back. Sunrise, sunset and moonlight change the ocean and landscape, with the time of day preserved in your expedition save. Explore Jellyfish Spires, a deep volcanic basin of fractured stone, glowing jellies and blue-and-plum marine gardens, or swim through an overgrown alien submarine. Climb the orange coastal ledges from the waterline to a crest lookout. Young Crobonic Squid share the water with armored wildlife, Cliffwing families cross the skies, and the Crobon Whale sometimes visits the Blue Ocean. Cross sculpted snow and ice, leaving footprints as you travel. Occasional snowstorms change the Arctic landscape. Head west to explore Sulfuric Land’s broad mineral plains, erupting turquoise pools and Root-Fig gardens, where peaceful Flower Slugs shelter among the cacti. The expanded Salt Cave lies below. Compact phone controls leave more room to see the world.",
+      "Cross the basalt arches of Sulfur Arch Canyon, or dive into the clear Arctic channel past hollow cobalt tube coral and kelp rooted on rocks. The Creature Gallery lets you inspect moving previews of all 18 creatures.",
     ],
     highlights: [
       { title: "Go deeper", text: "Dive through the blue ocean into the 154-metre Jellyfish Spires basin, with a lamp to light the rocks and drifting jellies." },
@@ -23,7 +24,7 @@ export const games = [
     number: "02", shortName: "Rain & Copper", name: "Rain & Copper", label: "Something is growing", genre: "Island adventure",
     description: [
       "Rain falls through the birch trees, ducks wander beside the water, and a fishing hut waits on the shore. Start a named world and make this chunky, first-person island your own: gather wood, cast a line, craft new equipment, and build a little shelter. It is a place for quiet wandering — until you notice the strange pink growth spreading through the grass.",
-      "The island’s friendly surface hides a much stranger adventure. Meet the living Tri infection and its creatures, discover unusual weapons and fishing-rod upgrades, and unlock portals into copper ruins and icy realms. Explore at your own pace, return to your saved world, or invite a second player on the same Wi-Fi to share the journey from another device.",
+      "The island’s friendly surface hides a much stranger adventure. Meet the living Tri infection and its creatures, discover unusual weapons and fishing-rod upgrades, and unlock portals into copper ruins and icy realms. Bring winter to Mosswake to enter the Cold Tower, where stained glass lights a library and the floors above hold challenges. Explore at your own pace, return to your saved world, or invite a second player on the same Wi-Fi.",
     ],
     highlights: [
       { title: "Make yourself at home", text: "Chop birches, collect materials, craft gear, and place planks, walls, and tables." },
@@ -59,19 +60,20 @@ export const games = [
     number: "04", shortName: "Rain Arena", name: "Rain Arena of Copper", label: "Aim. Cut. Survive.", genre: "Voxel arena combat",
     description: [
       "Step into the Tri Bonefields, where infected pink ground stretches between scattered bones, giant teeth, and watching eyes. This first-person voxel sword fighter brings the Tri creatures from Rain & Copper into an arena built for close combat. Aim your blade at an enemy’s body and choose horizontal or vertical cuts, then block, dash, or kick to make room for your next strike.",
-      "Choose a two-chapter, twelve-fight Story, Endless Waves for upgrades between fights, Survival for continuous danger, Practice to learn an opponent, or War Mode to build red and blue armies. Fight in the Tri Bonefields, the copper Colosseum, the Drill Mine or Copper Hills, with its passing steam train and giant drill hound’s walkable interior. Or open the separate 2D Worm Mode: burrow through destructible ground as one of five forms, eat enemy and scenery pixels to repair yourself, earn little worm helpers, and build your own five-wave challenge. Your records and named custom wave sets stay in this browser.",
+      "Choose a two-chapter, twelve-fight Story, Endless Waves for upgrades between fights, Survival for continuous danger, Practice to learn an opponent, or War Mode to build red and blue armies. Fight in the Tri Bonefields, the copper Colosseum, the Drill Mine or Copper Hills, with its passing steam train and giant drill hound’s walkable interior. In 2D Worm Mode, burrow through destructible ground in one of five forms, eat pixels to heal and build your own five-wave challenge.",
+      "City Destruction opens a separate first-person voxel city. Take delivery, mining and demolition jobs, drive cars and explore caves beneath the streets. Buildings and rubble break into real blocks. Pick Zombie Survival from the mode menu to explore the same city while zombies chase you. Your city career, arena records and custom worm waves save in this browser.",
     ],
     highlights: [
       { title: "Cut where you aim", text: "Place your strikes on an enemy’s body and switch between horizontal and vertical sword cuts." },
       { title: "Choose your battle", text: "Follow the Story, clear waves, survive continuous attacks, practise an opponent, or build two armies in War Mode." },
-      { title: "Burrow into Worm Mode", text: "Steer a drill worm, earthworm, grub, centipede or conveyor. Choose upgrades, customize helpers, or try the boss-only Easy setting." },
+      { title: "Explore a breakable city", text: "Take jobs, save up for a car or try to survive a zombie chase. Switch to 2D Worm Mode for a different kind of destruction." },
     ],
     image: "/images/tri-arena-right-hand.webp",
     alt: "Realistic first-person concept art of a copper sword facing a pink one-eyed Tri creature with blue legs in a purple arena filled with bones and giant teeth",
     imageWidth: 1672, imageHeight: 941,
     caption: "RAIN ARENA OF COPPER / CONCEPT ART",
     href: "/games/tri-arena/", color: "arena",
-    features: ["Combat", "Six modes", "Bosses"], Icon: Swords,
+    features: ["Combat", "Eight modes", "City sandbox"], Icon: Swords,
   },
   {
     number: "05", shortName: "Mosswake Creek", name: "Rain & Copper: Mosswake Creek", label: "Build. Break. Make it rain.", genre: "2D sandbox & creek defense",

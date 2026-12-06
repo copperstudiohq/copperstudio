@@ -1734,17 +1734,34 @@ kbd {
 .loading-eyebrow, .loading-credit { font-size: 10px; letter-spacing: .2em; }
 .loading-copy h1 { margin: 16px 0 22px; font-family: var(--display, 'Space Grotesk', sans-serif); font-size: clamp(38px, 7vw, 90px); line-height: 1; letter-spacing: -.06em; }
 .loading-copy h1 span { font-weight: 400; color: #b2e2ec; }
-.loading-copy p { font-size: 14px; margin: 0 0 15px; color: #c3dfe7; }
-.loading-copy progress { display: block; width: min(220px, 65vw); height: 4px; accent-color: #a9e4ed; }
+.loading-symbols { position: absolute; width: 0; height: 0; pointer-events: none; }
+.loading-status { display: flex; align-items: center; gap: 13px; font-size: 14px; }
+.loading-worm {
+  width: 54px; height: 54px; flex: 0 0 auto; overflow: visible;
+  animation: loading-worm-swirl 2s linear infinite;
+  filter: drop-shadow(0 2px 4px #160e0ca6);
+}
+.loading-screen.is-ready .loading-worm { animation-play-state: paused; }
+@keyframes loading-worm-swirl { to { transform: rotate(1turn); } }
 .loading-credit { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); opacity: .65; font-size: 8px; }
+.expedition-loading {
+  margin: 0; border: 0; padding: 0; max-width: none; max-height: none;
+  width: 100%; height: 100%; background: #261b14; color: #fff3e1;
+}
+.expedition-loading:not([open]) { display: none; }
+.expedition-loading .loading-art { object-position: center; }
+.expedition-loading .loading-shade { background: linear-gradient(0deg, #21150eea, transparent 47%); }
+.expedition-loading h2 { margin: 0 0 16px; font-size: clamp(26px, 5vw, 58px); letter-spacing: -.045em; }
 @media (max-width: 600px) {
   .loading-art { object-fit: contain; object-position: center 24%; }
   .loading-shade { background: linear-gradient(0deg, #041723 8%, #04172300 65%, #04172322); }
   .loading-copy { padding-bottom: max(84px, env(safe-area-inset-bottom)); }
   .loading-copy h1 span { display: block; margin-top: 6px; }
+  .expedition-loading .loading-art { object-position: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .loading-screen, .loading-screen.is-ready { transition: none; }
+  .loading-worm { animation: none; }
 }
 
 /* Five persistent equipment slots share the illustrated backpack vocabulary. */

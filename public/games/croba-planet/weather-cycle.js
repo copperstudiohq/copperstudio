@@ -3,7 +3,7 @@
 export const WEATHER_CHECK_SECONDS=120;
 export const WEATHER_STORM_SECONDS=90;
 export const WEATHER_FADE_SECONDS=12;
-export const WEATHER_STORM_CHANCE=.20;
+export const WEATHER_STORM_CHANCE=.40;
 export const WEATHER_CLOUDY_CHANCE=.25;
 
 const PREPARED_WEATHER_SEED=0xc20ba227;
@@ -29,9 +29,9 @@ export function weatherRoll(checkIndex){
 /** @typedef {{storm:number,cloudiness:number,wind:number,
  * phase:'clear'|'cloudy'|'snowstorm',checkIndex:number,nextCheckIn:number}} WeatherSample */
 
-/** The first 120 seconds are clear. Later checks choose 20% snowstorm,
- * 25% cloudy and 55% clear. A storm has twelve-second smooth entrance/exit
- * fades inside its ninety seconds, followed by thirty clear seconds.
+/** The first 120 seconds are clear. Later checks choose 40% storm,
+ * 25% cloudy and 35% clear. Storms last 90 of 120 seconds, so the storm
+ * phase occupies about 30% of play time, including twelve-second fades.
  * Only the current and preceding slot are sampled: the preceding endpoint
  * keeps cloudiness/wind continuous across checks, including consecutive clouds.
  * The phase names the scheduled event, even at its zero-strength first instant.

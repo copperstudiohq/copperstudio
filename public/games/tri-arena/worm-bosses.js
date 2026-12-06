@@ -1,3 +1,5 @@
+import { createMegaDrillWorm, updateMegaDrillWorm } from './worm-mega-drill.js';
+
 /** Copper bosses adapted to the side-view worm's real, cuttable six-pixel grid. */
 const CELL = 6, MAX_STEP = .05;
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -7,14 +9,14 @@ const C = Object.freeze({ copper: '#b97548', edge: '#e1a56e', dark: '#223332', s
   blue: '#67c9ee', core: '#a5fff0', red: '#f17a63', patina: '#4e8072', wire: '#3b777c' });
 
 export const WORM_BOSS_CATALOG = Object.freeze([
-  { id: 'copper-tron-1000', name: 'Copper Tron 1000', unlockWave: 3, armor: 1, speed: 62, damage: 15, score: 900, hover: 0 },
-  { id: 'copper-giant', name: 'Copper Giant', unlockWave: 5, armor: 2, speed: 35, damage: 25, score: 1000, hover: 0 },
-  { id: 'copper-fortress', name: 'Copper Fortress', unlockWave: 10, armor: 4, speed: 18, damage: 26, score: 2000, hover: 50 },
-  { id: 'copper-spider-drone', name: 'Copper Spider Drone', unlockWave: 12, armor: 3, speed: 47, damage: 23, score: 1600, hover: 35 },
-  { id: 'giant-copper-hound', name: 'Giant Copper Hound', unlockWave: 15, armor: 20, speed: 72, damage: 28, score: 2600, hover: 0 },
-  { id: 'copper-mine-walker', name: 'Copper Mine Walker', unlockWave: 20, armor: 6, speed: 27, damage: 26, score: 2800, hover: 25 },
-  { id: 'copper-mega-drill', name: 'Copper Mega Drill', unlockWave: 30, armor: 5, speed: 39, damage: 32, score: 4000, hover: 0 },
-  { id: 'mech-spider-tank-ultra', name: 'Mech Spider Tank Ultra', unlockWave: 50, armor: 8, speed: 19, damage: 40, score: 7500, hover: 0 },
+  { id: 'copper-tron-1000', name: 'Copper Tron 1000', unlockWave: 3, armor: 2, speed: 74, damage: 18, score: 900, hover: 0 },
+  { id: 'copper-giant', name: 'Copper Giant', unlockWave: 5, armor: 3, speed: 42, damage: 30, score: 1000, hover: 0 },
+  { id: 'copper-fortress', name: 'Copper Fortress', unlockWave: 10, armor: 6, speed: 22, damage: 31, score: 2000, hover: 50 },
+  { id: 'copper-spider-drone', name: 'Copper Spider Drone', unlockWave: 12, armor: 5, speed: 56, damage: 28, score: 1600, hover: 35 },
+  { id: 'giant-copper-hound', name: 'Giant Copper Hound', unlockWave: 15, armor: 24, speed: 86, damage: 34, score: 2600, hover: 0 },
+  { id: 'copper-mine-walker', name: 'Copper Mine Walker', unlockWave: 20, armor: 9, speed: 32, damage: 31, score: 2800, hover: 25 },
+  { id: 'copper-mega-drill', name: 'Copper Mega Drill', unlockWave: 30, armor: 8, speed: 47, damage: 38, score: 4000, hover: 0 },
+  { id: 'mech-spider-tank-ultra', name: 'Mech Spider Tank Ultra', unlockWave: 50, armor: 12, speed: 23, damage: 48, score: 7500, hover: 0 },
 ].map(entry => Object.freeze(entry)));
 const CATALOG = new Map(WORM_BOSS_CATALOG.map(entry => [entry.id, entry]));
 const MILESTONES = new Map(WORM_BOSS_CATALOG.map(entry => [entry.unlockWave, entry.id]));
@@ -30,17 +32,19 @@ export function wormBossesForWave(wave) {
   return eligible.length ? [eligible[Math.floor(wave / 5) % eligible.length].id] : [];
 }
 
-function builder(armor) {
+function builder(armor, armorScale) {
   const cells = new Map();
-  const put = (ix, iy, color = C.copper, part = 'body', hp = armor, weaponId) => {
-    const cell = { ix, iy, x: ix * CELL, y: (iy + .5) * CELL, color, hp, maxHp: hp, active: true, part };
+  const put = (ix, iy, color = C.copper, part = 'body', hp, weaponId) => {
+    // Profile-specific weapon and limb armor scales with the reinforced body.
+    const durability = hp === undefined ? armor : Math.ceil(hp * armorScale);
+    const cell = { ix, iy, x: ix * CELL, y: (iy + .5) * CELL, color, hp: durability, maxHp: durability, active: true, part };
     if (weaponId) cell.weaponId = weaponId;
     cells.set(`${ix},${iy}`, cell); return cell;
   };
   const rect = (x0, y0, x1, y1, color, part, hp, weaponId) => {
     for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) put(x, y, color, part, hp, weaponId);
   };
-  const line = (x0, y0, x1, y1, color, part = 'body', hp = armor, weaponId, thickness = 1) => {
+  const line = (x0, y0, x1, y1, color, part = 'body', hp, weaponId, thickness = 1) => {
     let x = x0, y = y0; const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
     for (let at = 0; at <= steps; at++) {
       const tx = Math.round(x0 + (x1 - x0) * at / steps), ty = Math.round(y0 + (y1 - y0) * at / steps);
@@ -55,9 +59,9 @@ function builder(armor) {
   };
   const core = (x, y, floorY) => {
     line(x, y, x, floorY, C.wire);
-    const cell = put(x, y, C.core, 'core', armor); cell.critical = true;
+    const cell = put(x, y, C.core, 'core'); cell.critical = true;
   };
-  const drill = (x, y, length, radius, id = 'drill', hp = armor) => {
+  const drill = (x, y, length, radius, id = 'drill', hp) => {
     for (let col = 0; col <= length; col++) {
       const width = Math.max(0, Math.ceil(radius * (1 - col / Math.max(1, length))));
       rect(x + col, y - width, x + col, y + width, col % 2 ? C.edge : C.steel, 'weapon', hp, id);
@@ -118,7 +122,7 @@ function mega(b) {
   rect(40, -18, 43, -3, C.steel, 'weapon', 10, 'drill'); drill(43, -10, 20, 11, 'drill', 10);
   for (let index = 0; index < 2; index++) rect(-37 + index * 36, -18, -33 + index * 36, -15, C.blue, 'weapon', 5, `fabricator-${index}`);
   rect(-17, -18, -13, -15, C.patina, 'weapon', 5, 'drone-factory');
-  core(-25, -10, -4);
+  core(31, -10, -4);
 }
 function spider(b, walker = false) {
   const { rect, line, put, frame, drill, core } = b;
@@ -197,16 +201,18 @@ export function createWormBoss(type, x, y, { facing = 1, id } = {}) {
   if (!entry) throw new RangeError(`Unknown Worm Mode boss: ${String(type)}`);
   if (![x, y].every(Number.isFinite)) throw new TypeError('Worm bosses require finite world coordinates.');
   if (![1, -1].includes(facing)) throw new RangeError('Worm boss facing must be 1 or -1.');
-  const b = builder(entry.armor); MODEL[type](b); const cells = [...b.cells.values()];
+  const b = builder(entry.armor, type === 'giant-copper-hound' ? 1.2 : 1.5); MODEL[type](b); const cells = [...b.cells.values()];
   const hp = cells.reduce((total, cell) => total + cell.hp, 0);
   const radius = Math.ceil(Math.max(...cells.map(cell => Math.hypot(cell.x, cell.y))) + CELL);
   const weaponTotals = {};
   for (const cell of cells) if (cell.weaponId) weaponTotals[cell.weaponId] = (weaponTotals[cell.weaponId] || 0) + 1;
+  const articulated = type === 'copper-mega-drill' ? createMegaDrillWorm(entry, cells, x, y, { facing, id }) : null;
   return { ...entry, id, type, boss: true, x, y, angle: 0, facing, cells, hp, maxHp: hp, radius,
     footHalfWidth: type === 'copper-mega-drill' ? 165 : type === 'mech-spider-tank-ultra' ? 110 : Math.min(75, radius * .3),
-    cooldown: 2, contactCooldown: 0, cutCooldown: 0, flash: 0, vx: 0, vy: 0, dead: false, damaged: false,
-    bossState: { phase: 'chase', phaseTime: 0, attackName: '', targetX: x, targetY: y,
-      fabricateIn: 40, fabricationSlot: 0, droneIn: 15, gunIn: .35, missilesIn: 8, jumpsRemaining: 3, jumpIn: 0, jump: null, weaponTotals } };
+    cooldown: 1.6, contactCooldown: 0, cutCooldown: 0, flash: 0, vx: 0, vy: 0, dead: false, damaged: false,
+    ...articulated,
+    bossState: { phase: 'chase', phaseTime: 0, attackName: '', targetX: articulated?.x ?? x, targetY: articulated?.y ?? y,
+      fabricateIn: 40, fabricationSlot: 0, droneIn: 15, gunIn: .28, missilesIn: 6.4, jumpsRemaining: 3, jumpIn: 0, jump: null, weaponTotals } };
 }
 
 export function wormBossWeaponAvailable(actor, id, intact = false) {
@@ -239,7 +245,7 @@ function completeAttack(game, actor) {
   if (s.attackName === 'charge') { s.phase = 'charge'; s.phaseTime = .7; s.chargeDirection = Math.sign(s.targetX - actor.x) || actor.facing; return; }
   game.excavateGround?.(s.targetX, s.targetY + 10, s.attackRadius * .65);
   game.blast(s.targetX, s.targetY, s.attackRadius, actor.damage);
-  s.phase = 'recover'; s.phaseTime = actor.type === 'mech-spider-tank-ultra' ? 5 : 1.6;
+  s.phase = 'recover'; s.phaseTime = actor.type === 'mech-spider-tank-ultra' ? 4 : 1.28;
 }
 
 function produceMinions(game, actor) {
@@ -280,6 +286,13 @@ export function updateWormBoss(game, actor, delta) {
   if (!game?.state?.player || !isWormBoss(actor?.type) || !actor.bossState) throw new TypeError('Boss updates require a WormGame and initialized copper boss.');
   const dt = clamp(finite(delta), 0, MAX_STEP);
   if (!dt || game.state.mode !== 'playing' || actor.dead || actor.hp <= 0) return;
+  if (actor.segmentedBoss) {
+    const s = actor.bossState;
+    s.fabricateIn = countdown(s.fabricateIn, dt);
+    produceMinions(game, actor);
+    updateMegaDrillWorm(game, actor, dt);
+    return;
+  }
   const s = actor.bossState, player = game.state.player, dx = player.x - actor.x, distance = Math.abs(dx);
   const previousX = actor.x; actor.facing = Math.sign(dx) || actor.facing; actor.angle = 0;
   actor.cooldown = countdown(actor.cooldown, dt); actor.flash = countdown(actor.flash, dt);
@@ -297,11 +310,11 @@ export function updateWormBoss(game, actor, delta) {
   }
   if (s.phase === 'windup') { if (s.phaseTime === 0) completeAttack(game, actor); return; }
   if (s.phase === 'charge') {
-    if (!wormBossWeaponAvailable(actor, 'drill')) { s.phase = 'recover'; s.phaseTime = 1; return; }
+    if (!wormBossWeaponAvailable(actor, 'drill')) { s.phase = 'recover'; s.phaseTime = .8; return; }
     actor.x = clamp(actor.x + s.chargeDirection * 300 * dt, 65, 2335);
     game.excavateGround?.(actor.x + s.chargeDirection * 140, ground(game, actor.x), 42);
     if (game.playerContact?.(actor.x + s.chargeDirection * 150, actor.y - 80, 42, true)) game.hurtPlayer(actor.damage, actor.x, actor.y - 80);
-    if (s.phaseTime === 0) { s.phase = 'recover'; s.phaseTime = 1.8; }
+    if (s.phaseTime === 0) { s.phase = 'recover'; s.phaseTime = 1.44; }
     actor.vx = (actor.x - previousX) / dt; return;
   }
   if (s.phase === 'recover') { if (s.phaseTime > 0) return; s.phase = 'chase'; }
@@ -317,28 +330,23 @@ export function updateWormBoss(game, actor, delta) {
       s.jump = { x: actor.x, y: actor.y, targetX, targetY: finite(actor.groundSurfaceY, ground(game, targetX)), age: 0, duration: 1.1 };
       s.jumpsRemaining--; actor.jumping = true;
     }
-    if (distance < 1000 && s.gunIn === 0 && wormBossWeaponAvailable(actor, 'machine-gun')) { fire(game, actor, 'machine-gun'); s.gunIn = .38; }
-    if (distance < 950 && s.missilesIn === 0 && weaponIds(actor, 'missile-').length) { game.dropBomb(actor); s.missilesIn = 9; }
+    if (distance < 1000 && s.gunIn === 0 && wormBossWeaponAvailable(actor, 'machine-gun')) { fire(game, actor, 'machine-gun'); s.gunIn = .3; }
+    if (distance < 950 && s.missilesIn === 0 && weaponIds(actor, 'missile-').length) { game.dropBomb(actor); s.missilesIn = 7.2; }
   } else if (actor.type === 'copper-fortress') {
-    if (s.gunIn === 0) { for (const id of ['cannon-left', 'cannon-right']) fire(game, actor, id, 'shell'); s.gunIn = 2.8; }
-    if (s.missilesIn === 0 && wormBossWeaponAvailable(actor, 'catapult')) { game.dropBomb(actor); s.missilesIn = 7; }
-  } else if (actor.type === 'copper-mega-drill') {
-    if (wormBossWeaponAvailable(actor, 'drill')) {
-      game.excavateGround?.(actor.x + actor.facing * 330, actor.y - 50, 65);
-      if (game.playerContact?.(actor.x + actor.facing * 330, actor.y - 55, 60)) game.hurtPlayer(actor.damage, actor.x, actor.y - 55);
-    }
+    if (s.gunIn === 0) { for (const id of ['cannon-left', 'cannon-right']) fire(game, actor, id, 'shell'); s.gunIn = 2.24; }
+    if (s.missilesIn === 0 && wormBossWeaponAvailable(actor, 'catapult')) { game.dropBomb(actor); s.missilesIn = 5.6; }
   } else if (actor.type === 'copper-spider-drone' || actor.type === 'copper-mine-walker') {
     if (s.gunIn === 0 && actor.type === 'copper-mine-walker') {
-      for (const id of weaponIds(actor, 'machine-gun-')) fire(game, actor, id); s.gunIn = 1.8;
+      for (const id of weaponIds(actor, 'machine-gun-')) fire(game, actor, id); s.gunIn = 1.44;
     }
     const drills = weaponIds(actor, 'drill-');
-    if (actor.cooldown === 0 && drills.length) { warn(game, actor, 'drill-slam', 1.25, actor.type === 'copper-mine-walker' ? 100 : 70, drills[0]); actor.cooldown = 4; }
+    if (actor.cooldown === 0 && drills.length) { warn(game, actor, 'drill-slam', 1.25, actor.type === 'copper-mine-walker' ? 100 : 70, drills[0]); actor.cooldown = 3.2; }
   } else if (actor.type === 'mech-spider-tank-ultra') {
-    if (s.missilesIn === 0 && wormBossWeaponAvailable(actor, 'roof-missiles')) { game.dropBomb(actor); s.missilesIn = 7; }
-    if (actor.cooldown === 0 && wormBossWeaponAvailable(actor, 'drill-arm')) { warn(game, actor, 'ultra-slam', 1.8, 135, 'drill-arm'); actor.cooldown = 8; }
+    if (s.missilesIn === 0 && wormBossWeaponAvailable(actor, 'roof-missiles')) { game.dropBomb(actor); s.missilesIn = 5.6; }
+    if (actor.cooldown === 0 && wormBossWeaponAvailable(actor, 'drill-arm')) { warn(game, actor, 'ultra-slam', 1.8, 135, 'drill-arm'); actor.cooldown = 6.4; }
   } else if (actor.type === 'giant-copper-hound') {
-    if (actor.cooldown === 0 && wormBossWeaponAvailable(actor, 'drill')) { warn(game, actor, 'charge', 1.2, 80, 'drill'); actor.cooldown = 4.5; }
+    if (actor.cooldown === 0 && wormBossWeaponAvailable(actor, 'drill')) { warn(game, actor, 'charge', 1.2, 80, 'drill'); actor.cooldown = 3.6; }
   } else if (actor.type === 'copper-giant' && actor.cooldown === 0 && wormBossWeaponAvailable(actor, 'hammer')) {
-    warn(game, actor, 'hammer-slam', 1.25, 85, 'hammer'); actor.cooldown = 4.2;
+    warn(game, actor, 'hammer-slam', 1.25, 85, 'hammer'); actor.cooldown = 3.36;
   }
 }

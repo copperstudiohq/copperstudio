@@ -1,12 +1,14 @@
 import {createQuickSlotsPanel} from './quick-slots-ui.js';
 import {saveRenderDistance} from './render-distance-settings.js';
+import {saveArcticWeather} from './arctic-weather.js';
 import {useQuickItem,equippedHint} from './tool-actions.js';
 import {createSimulationClock} from './simulation-clock.js';
+import {advanceRenderDeadline,createFrameQualityController} from './frame-pacing.js';
 import {sampleDayNight} from './day-night-cycle.js';
 import {setupMobileHud} from './mobile-hud.js';
 import {insideUniversalBase,rotateBuildPlan,removeNearbyFurniture} from './base-building.js';
 import {activeQuickItem,selectQuickSlot,releaseQuickUse,nearbyCopperCargo,interactCopperCargo} from './copper-yoyo.js';
-import { finishLoading,showStartupError } from './loading-screen.js';
+import { afterLoadingPaint,finishLoading,showStartupError } from './loading-screen.js';
 import {setupExpeditionUI} from './expedition-ui.js';
 import {
   createWorld,
@@ -49,6 +51,7 @@ try {
   scene.canvas.tabIndex = 0;
   const look = createLookState();
   const simulationClock=createSimulationClock();
+  const frameQuality=createFrameQualityController();
   const coarsePointer =
     window.matchMedia?.("(any-pointer: coarse)").matches ?? false;
   const keys = new Set();
@@ -67,6 +70,9 @@ try {
   let started = false;
   let hasSession=false;
   let loadingComplete = false;
+  const expeditionLoader = /** @type {HTMLDialogElement} */ (element('expedition-loading'));
+  let expeditionLoading = null;
+  expeditionLoader.addEventListener('cancel',event=>event.preventDefault());
   let paused = false;
   let graphicsLost = false;
   const renderDistanceControls=[...document.querySelectorAll('[data-render-distance]')];
@@ -74,6 +80,12 @@ try {
   syncRenderDistance();
   for(const control of renderDistanceControls)control.addEventListener('change',()=>{
     scene.setRenderDistance(saveRenderDistance(control.value));syncRenderDistance();sceneDirty=true;
+  });
+  const weatherControls=[...document.querySelectorAll('[data-arctic-weather]')];
+  const syncWeather=()=>{for(const control of weatherControls)control.value=scene.arcticWeatherMode;};
+  syncWeather();
+  for(const control of weatherControls)control.addEventListener('change',()=>{
+    scene.setArcticWeather(saveArcticWeather(control.value));syncWeather();sceneDirty=true;
   });
   let mapOpen = false;
   let previousTime = null;
@@ -383,6 +395,43 @@ try {
     world.noticeTime = 8;
     focusGame();
     requestLook(event);
+  }
+
+  function finishExpeditionLoad(focus=true){
+    if(!expeditionLoading)return;
+    expeditionLoading=null;
+    expeditionLoader.close();
+    if(focus){
+      if(openingPlayer.active)element('opening-skip').focus({preventScroll:true});
+      else if(started)focusGame();
+    }
+  }
+
+  async function prepareExpedition(prepare){
+    if(expeditionLoading||graphicsLost||document.hidden)return false;
+    expeditionLoading='preparing';
+    releaseLook();
+    clearInput();
+    expeditionLoader.showModal();
+    try{
+      await afterLoadingPaint(requestAnimationFrame);
+      if(graphicsLost||document.hidden){finishExpeditionLoad(false);return false;}
+      prepare();
+      expeditionLoading='drawing';
+      sceneDirty=true;
+      previousTime=null;nextSceneTime=null;sceneDelta=0;
+      return true;
+    }catch(error){
+      finishExpeditionLoad(false);
+      throw error;
+    }
+  }
+
+  function prepareNewExpedition(prepare){
+    void prepareExpedition(prepare).catch(error=>{
+      console.error('Croba could not prepare the expedition:',error);
+      showStartupError(document,error);
+    });
   }
 
   function beginOpening(){
@@ -755,7 +804,11 @@ try {
   expeditionUI=setupExpeditionUI({world,look,document,window,
     pause(){menu.close();bestiary.close();setPaused(true);},
     resume(){setPaused(false);sceneDirty=true;focusGame();},
-    load(){openingPlayer.cancel();stopAdultCall();stopForestAudio();stopWaterAudio();stopSandWormAudio();regionMusic.stop();regionalAmbientNoise.stop();scene.resetView();setPaused(false);startGame();lastHudUpdate=-1;},
+    load(restore){return prepareExpedition(()=>{
+      restore();
+      openingPlayer.cancel();stopAdultCall();stopForestAudio();stopWaterAudio();stopSandWormAudio();
+      regionMusic.stop();regionalAmbientNoise.stop();scene.resetView();setPaused(false);startGame();lastHudUpdate=-1;
+    });},
     isPlaying:()=>started,isEncounter:()=>Boolean(activeEncounter()),
     changed(){sceneDirty=true;lastHudUpdate=-1;}
   });
@@ -783,7 +836,7 @@ try {
   element('main-saves').addEventListener('click',()=>expeditionUI.openSaves());
   element('main-guide').addEventListener('click',openMenu);
   element('return-main-menu').addEventListener('click',returnToMainMenu);
-  element("start").addEventListener("click",event=>{if(hasSession)resetGame(event);else beginOpening();});
+  element("start").addEventListener("click",event=>prepareNewExpedition(()=>{if(hasSession)resetGame(event);else beginOpening();}));
   element('opening-skip').addEventListener('click',event=>openingPlayer.skip(event));
   element('opening-sound').addEventListener('click',toggleSound);
   updateMainMenu();
@@ -800,7 +853,7 @@ try {
   element("pause").addEventListener("click", openMenu);
   element("resume").addEventListener("click", closeMenu);
   element("close-menu").addEventListener("click", closeMenu);
-  element("restart").addEventListener("click", resetGame);
+  element("restart").addEventListener("click",event=>prepareNewExpedition(()=>resetGame(event)));
   element("map-toggle").addEventListener("click", toggleMap);
   element("mobile-map-toggle").addEventListener("click", toggleMap);
   element("sound").addEventListener("click", toggleSound);
@@ -826,6 +879,7 @@ try {
       : "The view has recovered. Close this guide when you are ready to continue.";
     notice.classList.remove("hidden");
     if (lost) {
+      finishExpeditionLoad(false);
       if(openingPlayer.active){openingPlayer.cancel();returnToMainMenu();}
       openMenu();
       notice.focus();
@@ -862,6 +916,7 @@ try {
     "Escape",
   ]);
   window.addEventListener("keydown", (event) => {
+    if(expeditionLoading){if(gameKeys.has(event.code))event.preventDefault();return;}
     if(openingPlayer.active){
       if(event.code==='Escape'){event.preventDefault();if(!event.repeat)openingPlayer.skip(event);}
       else if(gameKeys.has(event.code)&&event.target!==element('opening-skip')&&event.target!==element('opening-sound'))event.preventDefault();
@@ -989,6 +1044,7 @@ try {
     sceneDelta = 0;
     if(openingPlayer.active){setPaused(Boolean(document.hidden));return;}
     if (document.hidden) {
+      frameQuality.reset();
       simulationClock.reset();
       if (!anyDialogOpen()) openMenu();
       else setPaused(true);
@@ -1051,6 +1107,8 @@ try {
       requestAnimationFrame(frame);
       return;
     }
+    if(expeditionLoading==='preparing'){requestAnimationFrame(frame);return;}
+    if (!started || paused || graphicsLost || openingPlayer.active) frameQuality.reset();
     const time = milliseconds / 1000;
     const dt = previousTime === null ? 0 : Math.max(0, Math.min(time - previousTime, 0.05));
     previousTime = time;
@@ -1058,8 +1116,15 @@ try {
       openingPlayer.advance(dt,{paused:paused||graphicsLost});
       regionMusic.update(world,dt,{started:true,paused,soundEnabled,contextRunning:audio?.state==='running',cinematic:true});
       regionalAmbientNoise.update(world,dt,{started:true,paused,soundEnabled,contextRunning:audio?.state==='running',cinematic:true});
-      if(!graphicsLost&&(nextSceneTime===null||time>=nextSceneTime)){
-        openingPlayer.draw(scene.renderer,{aspect:scene.camera.aspect,reducedMotion});nextSceneTime=time+1/30;
+      if(!graphicsLost&&(nextSceneTime===null||time+1e-7>=nextSceneTime)){
+        try{openingPlayer.draw(scene.renderer,{aspect:scene.camera.aspect,reducedMotion});}
+        catch(error){
+          if(!expeditionLoading)throw error;
+          finishExpeditionLoad(false);console.error('Croba could not render the expedition opening:',error);
+          showStartupError(document,error);return;
+        }
+        finishExpeditionLoad();
+        nextSceneTime=advanceRenderDeadline(nextSceneTime,time);
       }
       requestAnimationFrame(frame);return;
     }
@@ -1115,21 +1180,29 @@ try {
     if (started && !paused && !graphicsLost) sceneDelta += dt;
     const sceneDue = nextSceneTime === null || time + 1e-7 >= nextSceneTime;
     if (!graphicsLost && (paused || !started ? sceneDirty : sceneDue)) {
-      try { scene.draw(
-        world,
-        time,
-        paused ? 0 : sceneDelta,
-        started && !paused && !activeEncounter() && Boolean(x || y),
-      ); } catch (error) {
-        if (loadingComplete) throw error;
+      try {
+        if (started && !paused) {
+          const budget=frameQuality.sample(time);
+          if (budget) scene.setFrameQuality(budget);
+        }
+        scene.draw(
+          world,
+          time,
+          paused ? 0 : sceneDelta,
+          started && !paused && !activeEncounter() && Boolean(x || y),
+        );
+      } catch (error) {
+        if (loadingComplete&&!expeditionLoading) throw error;
+        finishExpeditionLoad(false);
         console.error("Croba Planet failed to render its first frame:", error);
         showStartupError(document,error);
         return;
       }
       sceneDirty = false;
       if (!loadingComplete) { finishLoading(document); loadingComplete = true; }
+      finishExpeditionLoad();
       sceneDelta = 0;
-      nextSceneTime = time + 1 / (started ? 30 : 15);
+      nextSceneTime = advanceRenderDeadline(nextSceneTime,time);
     }
     if(started&&!paused)expeditionUI.tick();
     if (time - lastHudUpdate > 0.1) {

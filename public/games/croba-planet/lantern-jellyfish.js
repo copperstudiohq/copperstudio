@@ -7,6 +7,7 @@ import {getSeabedHeight} from './seabed.js';
 import {getForestHeight} from './forest-terrain.js';
 import {preparedLanternDriftClearsSpires} from './jellyfish-spires-life.js';
 import {getLanternMotion} from './lantern-motion.js';
+import {applyLanternSpiresDetail} from './lantern-spires-detail.js';
 
 const SCALE=25,ARMS=6,LINKS=7,UP=new THREE.Vector3(0,1,0);
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
@@ -67,9 +68,25 @@ export class LanternJellyfishRenderer {
       core:new THREE.MeshStandardMaterial({color:0xe4b6ff,emissive:0xc87bff,emissiveIntensity:1.8,roughness:.35}),
       arm:new THREE.MeshStandardMaterial({color:0x9a50cd,emissive:0x582582,emissiveIntensity:.65,roughness:.62}),
     };
-    this.batches={};
+    this.batches={};this.spiresAttributes={};
+    const spireCount=fish.filter(f=>f.habitat==='jellyfish-spires').length;
     for(const name of ['bell','rim','core','arm']){
-      const mesh=new THREE.InstancedMesh(this.geometries[name],this.materials[name],fish.length*(name==='arm'?ARMS*LINKS:1));
+      const capacity=name==='arm'?(fish.length+spireCount*2)*ARMS*LINKS:name==='core'?fish.length+spireCount*3:fish.length;
+      const mesh=new THREE.InstancedMesh(this.geometries[name],this.materials[name],capacity);
+      const variant=new THREE.InstancedBufferAttribute(new Uint8Array(mesh.instanceMatrix.count),1);
+      variant.setUsage(THREE.DynamicDrawUsage);mesh.geometry.setAttribute('lanternSpiresDetail',variant);this.spiresAttributes[name]=variant;
+      if(name==='arm'){
+        this.armEndRatios=new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1);
+        for(let i=0;i<this.armEndRatios.count;i++){
+          const link=i%LINKS;this.armEndRatios.setX(i,(1-(link+1)/LINKS*.55)/(1-link/LINKS*.55));
+        }
+        mesh.geometry.setAttribute('lanternArmEndRatio',this.armEndRatios);
+      }
+      if(name==='rim'){
+        this.rimShapes=new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count*2),2);
+        this.rimShapes.setUsage(THREE.DynamicDrawUsage);mesh.geometry.setAttribute('lanternRimShape',this.rimShapes);
+      }
+      applyLanternSpiresDetail(this.materials[name],name);
       mesh.name=`lantern-jellyfish-${name}`;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=true;
       this.group.add(mesh);this.batches[name]=mesh;
     }
@@ -87,9 +104,18 @@ export class LanternJellyfishRenderer {
     const p=lanternTentaclePoint(fish,arm,joint,this.tentaclePoint,reducedMotion);
     target.set(p.x/SCALE,p.z/SCALE,p.y/SCALE);
   }
+  /** Cosmetic threads curl inside the existing stinger capsule; its six
+   * authoritative centerlines and contact radii never change. */
+  filamentPoint(fish,arm,joint,thread,target,reducedMotion){
+    this.point(fish,arm,joint,target,reducedMotion);
+    const motion=getLanternMotion(fish,reducedMotion),w=joint/LINKS;
+    const radius=fish.headRadius/SCALE*.012*(1-w*.55);
+    const angle=arm*1.7+thread*Math.PI+joint*.95+motion.armTime*.42;
+    target.x+=Math.cos(angle)*radius;target.z+=Math.sin(angle)*radius;
+  }
   update(world,_time,reducedMotion=false,camera,quality={}) {
     if(this.disposed)return;
-    let count=0;
+    let count=0,coreCount=0,armCount=0,spireRadius=0;
     // Fixed slots preserve authored tie ordering and accept restored actor
     // objects without rebuilding a Map or allocating selection records.
     for(const id of this.ids)this.animalsById.set(id,null);
@@ -109,25 +135,49 @@ export class LanternJellyfishRenderer {
       const fish=ordered[selected].fish;
       const index=count++;
       const r=fish.headRadius/SCALE,motion=getLanternMotion(fish,reducedMotion),width=r*motion.widthScale;
+      const spires=fish.habitat==='jellyfish-spires'?1:0;
+      if(spires)spireRadius=Math.max(spireRadius,r);
+      this.spiresAttributes.bell.setX(index,spires);this.spiresAttributes.rim.setX(index,spires);
+      this.rimShapes.setXY(index,.18/motion.widthScale,motion.heightScale/motion.widthScale);
       this.a.set(fish.x/SCALE,fish.z/SCALE,fish.y/SCALE);
       this.pose(this.batches.bell,index,this.a,width,r*motion.heightScale,width);
       this.a.y-=r*.18;this.pose(this.batches.rim,index,this.a,width,width,width);
-      this.a.y+=r*.05;this.pose(this.batches.core,index,this.a,r*.26,r*.55,r*.26);
+      this.a.y+=r*.05;
+      if(spires){
+        for(let lobe=0;lobe<4;lobe++){
+          const angle=lobe*Math.PI/2+.4;
+          this.b.set(this.a.x+Math.cos(angle)*r*.18,this.a.y+r*.05,this.a.z+Math.sin(angle)*r*.18);
+          this.spiresAttributes.core.setX(coreCount,1);
+          this.pose(this.batches.core,coreCount++,this.b,r*.17,r*.147,r*.17);
+        }
+      }else{
+        this.spiresAttributes.core.setX(coreCount,0);this.pose(this.batches.core,coreCount++,this.a,r*.26,r*.55,r*.26);
+      }
       for(let arm=0;arm<ARMS;arm++)for(let link=0;link<LINKS;link++){
         this.point(fish,arm,link,this.a,reducedMotion);this.point(fish,arm,link+1,this.b,reducedMotion);this.direction.subVectors(this.b,this.a);
-        const span=this.direction.length(),thickness=r*.035*(1-link/LINKS*.55);
+        const span=this.direction.length(),thickness=r*.035*(1-link/LINKS*.55)*(spires ? .58 : 1);
         this.transform.quaternion.setFromUnitVectors(UP,this.direction.divideScalar(span));
         this.a.add(this.b).multiplyScalar(.5);
-        const part=index*ARMS*LINKS+arm*LINKS+link;
+        const part=armCount++;
+        this.spiresAttributes.arm.setX(part,spires);
         this.pose(this.batches.arm,part,this.a,thickness,span,thickness,this.transform.quaternion);
         this.batches.arm.setColorAt(part,fish.giant&&link>=2?this.stingerTint:this.normalTint);
+      }
+      if(spires)for(let thread=0;thread<2;thread++)for(let arm=0;arm<ARMS;arm++)for(let link=0;link<LINKS;link++){
+        this.filamentPoint(fish,arm,link,thread,this.a,reducedMotion);this.filamentPoint(fish,arm,link+1,thread,this.b,reducedMotion);
+        this.direction.subVectors(this.b,this.a);const span=this.direction.length(),thickness=r*.0045*(1-link/LINKS*.55);
+        this.transform.quaternion.setFromUnitVectors(UP,this.direction.divideScalar(span));this.a.add(this.b).multiplyScalar(.5);
+        const part=armCount++;this.spiresAttributes.arm.setX(part,1);
+        this.pose(this.batches.arm,part,this.a,thickness,span,thickness,this.transform.quaternion);this.batches.arm.setColorAt(part,this.normalTint);
       }
     }
     this.group.visible=count>0;
     for(const [name,mesh] of this.batchEntries){
-      mesh.count=count*(name==='arm'?ARMS*LINKS:1);uploadAttributePrefix(mesh.instanceMatrix,mesh.count);
+      mesh.count=name==='arm'?armCount:name==='core'?coreCount:count;uploadAttributePrefix(mesh.instanceMatrix,mesh.count);
       if(mesh.instanceColor)uploadAttributePrefix(mesh.instanceColor,mesh.count);
-      if(count)mesh.computeBoundingSphere();
+      uploadAttributePrefix(this.spiresAttributes[name],mesh.count);
+      if(name==='rim')uploadAttributePrefix(this.rimShapes,mesh.count);
+      if(count){mesh.computeBoundingSphere();if(name==='bell')mesh.boundingSphere.radius+=spireRadius*.02;}
     }
   }
   dispose() {

@@ -20,6 +20,7 @@ export class InstanceRenderDistance{
   this.batches=[];this.camera=new THREE.Vector3(Infinity,Infinity,Infinity);this.range=NaN;this.disposed=false;
   this.viewWorld=new THREE.Matrix4();this.projection=new THREE.Matrix4();this.viewEnabled=false;this.fogDepth=NaN;
   this.frustum=new THREE.Frustum();this.viewMatrix=new THREE.Matrix4();this.direction=new THREE.Vector3();
+  this.shadowFrustum=new THREE.Frustum();this.shadowWorld=new THREE.Matrix4();this.shadowProjection=new THREE.Matrix4();this.shadowEnabled=false;
   this.worldSphere=new THREE.Sphere();this.localSphere=new THREE.Sphere();this.invalidated=true;
   const matrix=new THREE.Matrix4(),sphere=new THREE.Sphere();
   for(const mesh of new Set(meshes)){
@@ -35,7 +36,7 @@ export class InstanceRenderDistance{
     sphere.applyMatrix4(mesh.matrixWorld);
     bounds.push({x:sphere.center.x,y:sphere.center.y,z:sphere.center.z,radius:sphere.radius,local});
    }
-   this.batches.push({mesh,count,matrices,colors,extras,bounds,selected:new Uint32Array(count),selectedCount:-1,
+   this.batches.push({mesh,count,matrices,colors,extras,bounds,castShadow:mesh.castShadow,selected:new Uint32Array(count),selectedCount:-1,
     matrixRange:{start:0,count:0},colorRange:{start:0,count:0},sphere:new THREE.Sphere(),originalSphere:mesh.boundingSphere});
   }
  }
@@ -49,18 +50,28 @@ export class InstanceRenderDistance{
   * @param {number} [range]
   * @param {import('./vendor/three.module.js').Camera|null} [camera]
   * @param {number} [fogDensity]
+  * @param {import('./vendor/three.module.js').Camera|null} [shadowCamera] Nearby casters may remain outside the view/fog gates.
   */
- update(position,range=Infinity,camera=null,fogDensity=0){
+ update(position,range=Infinity,camera=null,fogDensity=0,shadowCamera=null){
   if(this.disposed||!position)return false;
   if(!Number.isFinite(position.x)||!Number.isFinite(position.y)||!Number.isFinite(position.z))
    throw new TypeError('Instance distance culling needs a finite camera position.');
   if(camera&&!camera.isCamera)throw new TypeError('Instance view culling needs a camera.');
+  if(shadowCamera&&!shadowCamera.isCamera)throw new TypeError('Instance shadow culling needs a camera.');
   const distance=Number.isFinite(range)&&range>0?range:Infinity;
   const viewEnabled=Boolean(camera),fogDepth=viewEnabled?fogVisibilityDepth(fogDensity):Infinity;
   if(camera)camera.updateMatrixWorld();
+  if(shadowCamera)shadowCamera.updateMatrixWorld();
   const sameView=viewEnabled===this.viewEnabled&&(!camera||this.viewWorld.equals(camera.matrixWorld)&&this.projection.equals(camera.projectionMatrix));
-  if(!this.invalidated&&distance===this.range&&position.equals(this.camera)&&sameView&&fogDepth===this.fogDepth)return false;
+  const shadowEnabled=Boolean(shadowCamera),sameShadow=shadowEnabled===this.shadowEnabled&&(!shadowCamera||this.shadowWorld.equals(shadowCamera.matrixWorld)&&this.shadowProjection.equals(shadowCamera.projectionMatrix));
+  let sameCasters=true;if(shadowCamera)for(const batch of this.batches)if(batch.castShadow!==batch.mesh.castShadow){sameCasters=false;break;}
+  if(!this.invalidated&&distance===this.range&&position.equals(this.camera)&&sameView&&sameShadow&&sameCasters&&fogDepth===this.fogDepth)return false;
   this.invalidated=false;this.range=distance;this.camera.copy(position);this.viewEnabled=viewEnabled;this.fogDepth=fogDepth;
+  this.shadowEnabled=shadowEnabled;
+  if(shadowCamera){
+   this.shadowWorld.copy(shadowCamera.matrixWorld);this.shadowProjection.copy(shadowCamera.projectionMatrix);
+   this.viewMatrix.multiplyMatrices(shadowCamera.projectionMatrix,shadowCamera.matrixWorldInverse);this.shadowFrustum.setFromProjectionMatrix(this.viewMatrix);
+  }
   if(camera){
    this.viewWorld.copy(camera.matrixWorld);this.projection.copy(camera.projectionMatrix);
    this.viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -69,6 +80,7 @@ export class InstanceRenderDistance{
   let changed=false;
   for(const batch of this.batches){
    const {mesh,matrices,colors,extras,selected}=batch;let count=0,firstChanged=Infinity;
+   batch.castShadow=mesh.castShadow;
    for(let i=0;i<batch.count;i++){
     if(this.hiddenIds?.has(mesh.userData.sourceIds?.[i]))continue;
     const b=batch.bounds[i],dx=position.x-b.x,dy=position.y-b.y,dz=position.z-b.z,limit=distance+b.radius;
@@ -77,8 +89,9 @@ export class InstanceRenderDistance{
     // Their original radial gate remains, without assuming rigid view bounds.
     if(camera&&mesh.frustumCulled){
      this.worldSphere.center.set(b.x,b.y,b.z);this.worldSphere.radius=b.radius;
-     if(!this.frustum.intersectsSphere(this.worldSphere)
-      ||sphereViewDepth(this.worldSphere.center,b.radius,position,this.direction)>fogDepth)continue;
+     const visible=this.frustum.intersectsSphere(this.worldSphere)
+      &&sphereViewDepth(this.worldSphere.center,b.radius,position,this.direction)<=fogDepth;
+     if(!visible&&!(shadowCamera&&mesh.castShadow&&this.shadowFrustum.intersectsSphere(this.worldSphere)))continue;
     }
     if(count>=batch.selectedCount||selected[count]!==i)firstChanged=Math.min(firstChanged,count);
     selected[count]=i;

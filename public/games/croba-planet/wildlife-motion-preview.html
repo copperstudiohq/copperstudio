@@ -2,12 +2,12 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wildlife in motion · Croba Planet</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#081e2b;color:#eff8fa;font:16px/1.5 system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh}header,footer{position:fixed;left:0;right:0;padding:20px 24px;z-index:2}header{top:0;background:linear-gradient(#071923ee,transparent)}footer{bottom:0;background:linear-gradient(transparent,#071923ed);pointer-events:none}h1{font-size:clamp(23px,3vw,32px);margin:0 0 5px}p{margin:5px 0;color:#bdd2db}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button,a{font:inherit;border:1px solid #769aa7;background:#102e3de8;color:#eff9fb;padding:9px 13px;border-radius:8px;cursor:pointer;text-decoration:none}button[aria-pressed=true]{background:#285a6a;border-color:#a1cbd6}button:focus-visible,a:focus-visible{outline:3px solid #f6c18d;outline-offset:3px}#error{color:#ffb7a7}@media(max-width:600px){header,footer{padding:14px}button,a{font-size:14px;padding:8px 10px}}
+*{box-sizing:border-box}body{margin:0;background:#081e2b;color:#eff8fa;font:16px/1.5 system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh}header,footer{position:fixed;left:0;right:0;padding:20px 24px;z-index:2}header{top:0;background:linear-gradient(#071923ee,transparent)}footer{bottom:0;background:linear-gradient(transparent,#071923ed);pointer-events:none}h1{font-size:clamp(23px,3vw,32px);margin:0 0 5px}p{margin:5px 0;color:#bdd2db}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button,a,select{font:inherit;border:1px solid #769aa7;background:#102e3de8;color:#eff9fb;padding:9px 13px;border-radius:8px;cursor:pointer;text-decoration:none}button[aria-pressed=true]{background:#285a6a;border-color:#a1cbd6}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #f6c18d;outline-offset:3px}#error{color:#ffb7a7}@media(max-width:600px){header,footer{padding:14px}button,a,select{font-size:14px;padding:8px 10px}}
 </style></head><body>
 <header><h1>CROBA PLANET · Wildlife in motion</h1><p id="view-name">Preparing the wildlife…</p>
-<div class="controls"><button data-view="flight">Cliffwing flight</button><button data-view="worm">Sulfur worm</button><button data-view="squid">Seabed squid</button><button data-view="fish">Red fish</button><button data-view="slug">Flower slugs</button><button id="play" aria-pressed="false">Play</button><button id="step">Step 1 second</button><button id="reset">Reset</button><a href="./">Play Croba</a></div></header>
+<div class="controls"><select id="species" aria-label="Creature"></select><button id="play" aria-pressed="false">Play</button><button id="step">Step 1 second</button><button id="orbit">Turn view</button><button id="reset">Reset</button><a href="./creature-gallery.html">All creatures</a></div></header>
 <canvas id="world" aria-label="Croba wildlife moving in the actual game world"></canvas>
-<footer><p id="status" role="status">Loading…</p><p>Starts paused. Animation pauses when hidden.</p><p id="error" role="alert"></p></footer>
+<footer><p id="status" role="status">Loading…</p><p>Animation pauses when the page is hidden.</p><p id="error" role="alert"></p></footer>
 <script type="module">
 import {Scene} from './scene.js';
 import {createWorld} from './world.js';
@@ -22,19 +22,30 @@ import {updateWildlifeLifecycle} from './wildlife-lifecycle.js';
 import {isSlugInRefuge} from './flower-slug-colonies.js';
 import {getWorldBiome} from './biomes.js';
 import {EYE_HEIGHT,WATER_LEVEL} from './terrain.js';
+import {BESTIARY_SPECIES} from './bestiary.js';
+import {EXTRA_WILDLIFE_VIEWS,selectWildlifeSpecimen} from './wildlife-preview-views.js';
 
-const names={flight:'Cliffwings · flapping, gliding and banking',worm:'Sulfur worm · continuous armored body',squid:'Adult Crobonic Squid · walking and swimming patrols',fish:'Red Fish · body, six side fins and one rear jet',slug:'Flower Slugs · three eyes and a red flower mimic'};
+const aliases={cliffwing:'flight','sulfur-sand-worm':'worm','arctic-squid':'squid','red-fish':'fish','flower-slug':'slug'};
+const names={flight:'Cliffwings · flapping, gliding and banking',worm:'Sulfur worm · continuous armored body',squid:'Adult Crobonic Squid · walking and swimming patrols',fish:'Red Fish · four eyes, six side fins and a rear jet',slug:'Flower Slugs · three eyes and a red flower mimic'};
+const entries=new Map(BESTIARY_SPECIES.map(entry=>[aliases[entry.id]??entry.id,entry]));
 const params=new URLSearchParams(location.search),requested=params.get('view');
-let mode=Object.hasOwn(names,requested)?requested:'flight';
-let world,scene,playing=false,frame=0,last=0,steps=0;
+const requestedMode=aliases[requested]??requested;
+let mode=entries.has(requestedMode)&&requestedMode!=='ocean-hunter'?requestedMode:'flight';
+let world,scene,playing=false,frame=0,last=0,steps=0,orbit=0,selected;
 const status=document.querySelector('#status'),play=document.querySelector('#play');
+const picker=document.querySelector('#species');
+for(const [id,entry]of entries)picker.add(new Option(entry.name,id));
 const observer={x:0,y:0,z:0},target={x:0,y:0,z:0};
-const focus=()=>mode==='flight'?world.cliffwings.find(a=>a.id==='cliffwing-1'):mode==='worm'?world.sandWorms[0]:mode==='fish'?world.redFish[0]:mode==='slug'?world.flowerSlugs[0]:world.adultSquids[0];
+const focus=()=>selected;
 
 function prepare(){
-  world=createWorld();steps=0;
+  world=createWorld();steps=0;orbit=0;
   scene?.setRenderDistance(mode==='worm'?140:80);
   if(mode==='worm'){world.elapsed=18;initializeSandWorms(world);}
+  const profile=EXTRA_WILDLIFE_VIEWS[mode];
+  selected=profile?selectWildlifeSpecimen(world,profile):mode==='flight'?world.cliffwings.find(a=>a.id==='cliffwing-1')
+    :mode==='worm'?world.sandWorms[0]:mode==='fish'?world.redFish[0]:mode==='slug'?world.flowerSlugs[0]:world.adultSquids[0];
+  if(!selected)throw new Error('The preview creature is unavailable.');
   if(mode==='fish'){
     const fish=focus(),x=1000,y=600,z=getSeabedHeight(x,y)+60;
     Object.assign(fish,{x,y,z,px:x,py:y,pz:z,homeX:x,homeY:y,homeZ:z});
@@ -51,13 +62,22 @@ function prepare(){
       Object.assign(fish,{x,y,z:getSeabedHeight(x,y)+70,homeX:x,homeY:y,homeZ:getSeabedHeight(x,y)+70});
     }
   }
-  for(const button of document.querySelectorAll('[data-view]'))button.setAttribute('aria-pressed',String(button.dataset.view===mode));
-  document.querySelector('#view-name').textContent=names[mode];
+  if(profile){
+    const water=Boolean(profile.water);
+    Object.assign(world.player,{x:selected.x+240,y:selected.y+140,z:selected.z+(water?32:0),swimming:water,underwater:water});
+    if(mode==='tree-stalker'){
+      selected.memoryLeft=6;selected.lastSeen={x:world.player.x,y:world.player.y,z:selected.z};
+    }
+  }
+  picker.value=mode;
+  document.querySelector('#view-name').textContent=names[mode]??`${entries.get(mode).name} · ${profile.motion}`;
   scene?.resetView();draw();
 }
 function advance(){
   const dt=1/30;world.elapsed+=dt;
-  if(mode==='flight')updateCliffwings(world,dt);
+  const profile=EXTRA_WILDLIFE_VIEWS[mode];
+  if(profile)profile.advance(world,dt);
+  else if(mode==='flight')updateCliffwings(world,dt);
   else if(mode==='worm')updateSandWorms(world,dt);
   else if(mode==='slug'){updateWildlifeLifecycle(world,dt);updateFlowerSlugs(world,dt);}
   else if(mode==='fish'){
@@ -76,7 +96,12 @@ function advance(){
 }
 function cameraPose(){
   const animal=focus();if(!animal)throw new Error('The preview creature is unavailable.');
-  if(mode==='flight'){
+  const profile=EXTRA_WILDLIFE_VIEWS[mode];
+  if(profile){
+    const [forward,side,lift,focusHeight]=profile.camera,heading=animal.heading??0,c=Math.cos(heading),s=Math.sin(heading);
+    Object.assign(observer,{x:animal.x+c*forward-s*side,y:animal.y+s*forward+c*side,z:animal.z+lift});
+    Object.assign(target,{x:animal.x,y:animal.y,z:animal.z+focusHeight});
+  }else if(mode==='flight'){
     const c=Math.cos(animal.heading),s=Math.sin(animal.heading);
     Object.assign(observer,{x:animal.x+c*250-s*420,y:animal.y+s*250+c*420,z:animal.z+65});
     Object.assign(target,{x:animal.x,y:animal.y,z:animal.z});
@@ -94,6 +119,13 @@ function cameraPose(){
   }else{
     Object.assign(observer,{x:animal.x+700,y:animal.y+900,z:animal.z+180});
     Object.assign(target,{x:animal.x,y:animal.y,z:animal.z-100});
+  }
+  if(orbit){
+    const x=observer.x-target.x,y=observer.y-target.y,c=Math.cos(orbit),s=Math.sin(orbit);
+    observer.x=target.x+x*c-y*s;observer.y=target.y+x*s+y*c;
+  }
+  if(profile?.water){
+    observer.z=Math.min(WATER_LEVEL-7,Math.max(observer.z,getSeabedHeight(observer.x,observer.y)+12));
   }
 }
 function maxTentacleBend(animal){
@@ -117,7 +149,8 @@ function draw(dt=0){
   try{scene.draw(world,world.elapsed,dt,false);}finally{Object.assign(player,saved);world.biome=biome;}
   const animal=focus();
   const fishAnatomy=mode==='fish'?scene.redFish?.geometry?.body?.userData:null;
-  status.textContent=`${playing?'Live movement':'Paused'} · ${mode==='slug'?(isSlugInRefuge(animal)?'Sheltered in the Root-Fig refuge':animal.state):mode==='squid'?(animal.huntingPrey?'Following prey':animal.seabedWalking?'Walking the seabed':'Swimming patrol'):mode==='fish'?'Swimming with six side fins':mode==='flight'?animal.mode:animal.state}`;
+  const motion=EXTRA_WILDLIFE_VIEWS[mode]?.motion??'Moving through the habitat';
+  status.textContent=`${playing?'Live movement':'Paused'} · ${mode==='slug'?(isSlugInRefuge(animal)?'Sheltered in the Root-Fig refuge':animal.state):mode==='squid'?(animal.huntingPrey?'Following prey':animal.seabedWalking?'Walking the seabed':'Swimming patrol'):mode==='fish'?'Swimming with six side fins':mode==='flight'?animal.mode:motion}`;
   status.dataset.motion=JSON.stringify({view:mode,time:world.elapsed,steps,creature:animal.id,x:animal.x,y:animal.y,z:animal.z,
     mode:animal.mode??animal.state,sheltered:mode==='slug'?isSlugInRefuge(animal):null,prey:animal.feeding?.preyId??null,grips:animal.surfaceGrips?.filter(Boolean).length??0,
     walking:animal.seabedWalking??false,swimmingPatrol:animal.seabedRoaming??false,
@@ -131,13 +164,24 @@ function loop(now){
   if(now-last>=1000/15){last=now;advance();advance();draw(1/15);}
   frame=requestAnimationFrame(loop);
 }
-play.onclick=()=>{if(playing){pause();draw();return;}playing=true;last=0;play.textContent='Pause';play.setAttribute('aria-pressed','true');frame=requestAnimationFrame(loop);};
+function start(){playing=true;last=0;play.textContent='Pause';play.setAttribute('aria-pressed','true');frame=requestAnimationFrame(loop);}
+play.onclick=()=>{if(playing){pause();draw();return;}start();};
 document.querySelector('#step').onclick=()=>{pause();for(let i=0;i<30;i++)advance();draw();};
+document.querySelector('#orbit').onclick=()=>{orbit=(orbit+Math.PI/2)%(Math.PI*2);draw();};
 document.querySelector('#reset').onclick=()=>{pause();prepare();};
-for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>{pause();mode=button.dataset.view;prepare();};
+picker.onchange=()=>{
+  pause();
+  if(picker.value==='ocean-hunter'){location.href='./ocean-hunter-preview.html';return;}
+  mode=picker.value;prepare();
+  history.replaceState(null,'',`?view=${encodeURIComponent(entries.get(mode).id)}`);
+};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();draw();}});
 window.addEventListener('resize',()=>{scene?.resize();draw();});
 window.addEventListener('pagehide',()=>{pause();scene?.dispose();},{once:true});
-try{world=createWorld();scene=new Scene(document.querySelector('#world'),{previewNoFog:true,onInvalidate:()=>{if(scene&&world&&!playing&&!document.hidden)draw();}});scene.setRenderDistance(80);prepare();}
+try{
+  scene=new Scene(document.querySelector('#world'),{previewNoFog:true,onInvalidate:()=>{if(scene&&world&&!playing&&!document.hidden)draw();}});
+  prepare();
+  if(params.get('play')==='1'&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)start();
+}
 catch(error){status.textContent='The movement preview could not start.';document.querySelector('#error').textContent=error.message;console.error('Croba wildlife preview:',error);}
 </script></body></html>

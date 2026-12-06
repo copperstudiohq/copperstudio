@@ -24,17 +24,61 @@
     <link rel="stylesheet" href="./mobile-hud.css" />
   </head>
   <body>
+    <svg class="loading-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="loading-worm-body" x1="12%" y1="8%" x2="87%" y2="88%">
+          <stop offset="0" stop-color="#f2d783"/>
+          <stop offset=".48" stop-color="#c99445"/>
+          <stop offset="1" stop-color="#725236"/>
+        </linearGradient>
+        <radialGradient id="loading-worm-maw">
+          <stop offset=".3" stop-color="#1c171e"/>
+          <stop offset=".76" stop-color="#633a38"/>
+          <stop offset="1" stop-color="#a56a46"/>
+        </radialGradient>
+        <symbol id="loading-worm" viewBox="0 0 72 72">
+          <path fill="url(#loading-worm-body)" stroke="#372920" stroke-linejoin="round" stroke-width="1.7"
+            d="M43 8C29 4 14 10 8 23C2 36 6 52 18 61C30 71 48 67 58 56C65 48 66 37 62 30C62 41 55 51 46 55C37 59 26 56 21 49C16 43 16 34 21 28C25 22 32 19 41 23Z"/>
+          <path fill="none" stroke="#614932" stroke-linecap="round" stroke-width="2.3"
+            d="M23 11q2 5 6 10M16 15q2 6 7 9M11 21q2 5 8 8M7.5 28q4 4 9 5M6.5 36q5 3 10 2M8 44q5 0 9-2M11 51q6-1 10-5M17 57q6-2 9-6M24 62q4-3 6-7M31 65q3-4 3-8M39 64q1-3 0-6M46 63q-1-4-3-6M52 59q-2-3-4-4M57 55q-2-2-4-3M61 49l-4-2M63 43l-3-1"/>
+          <path fill="none" stroke="#ffedac" stroke-linecap="round" stroke-width="1.1" opacity=".74"
+            d="M21 12q-9 5-13 17M8 39q1 10 8 17M22 60q11 6 20 3M47 61q8-4 12-10"/>
+          <g transform="translate(43 16) rotate(19)">
+            <path fill="#b79655" stroke="#3b2b21" stroke-width="1.45" stroke-linejoin="round"
+              d="M-11-8-3-7 0-2 3-7 11-8 9-2 7 0 10 4 11 9 4 8 0 5-4 8-11 9-9 3-7 0-10-3Z"/>
+            <circle r="8" fill="url(#loading-worm-maw)" stroke="#dfbd74" stroke-width="1.5"/>
+            <circle r="3.1" fill="#231c27"/>
+            <path fill="#fff3c9" d="m-1-6 1 3 1-3zm4 .4-1 3 3-1.6zm2.4 2.2-2 2.5L6-1zm.6 4-2.8-.6L5 3zm-2 3L2 2.2l.1 3.2zM1 6 0 3l-1 3zm-4-.4 1-3-3 1.6zm-2.4-2.2 2-2.5L-6 1zM-6-.6l2.8.6L-5-3zm2-3L-2-2.2l-.1-3.2z"/>
+            <path fill="none" stroke="#ffe8ab" stroke-width="1" stroke-linecap="round" d="m-10-7 5 .8m10-.2 4-.8m-19 15 4-.6m11 .2 4 .5"/>
+          </g>
+        </symbol>
+      </defs>
+    </svg>
     <section id="loading-screen" class="loading-screen" aria-label="Loading Croba Planet" aria-busy="true" hidden>
       <img id="loading-art" class="loading-art" src="./images/croba-concept-realistic.webp" width="1561" height="1008" fetchpriority="high" decoding="async" alt="Concept art of a wrecked spacecraft beside Croba’s fractured glaciers and blue ocean" />
       <div class="loading-shade" aria-hidden="true"></div>
       <div class="loading-copy">
         <span class="loading-eyebrow">AN EXPEDITION INTO THE UNKNOWN</span>
         <h1>CROBA <span>PLANET</span></h1>
-        <p role="status">Preparing your expedition…</p>
-        <progress aria-label="Loading the world"></progress>
+        <div class="loading-status" role="status">
+          <svg class="loading-worm" aria-hidden="true"><use href="#loading-worm"></use></svg>
+          <span>Preparing the game…</span>
+        </div>
       </div>
       <span class="loading-credit">CROBA PLANET · CONCEPT ART</span>
     </section>
+    <dialog id="expedition-loading" class="loading-screen expedition-loading" aria-labelledby="expedition-loading-title">
+      <img class="loading-art" src="./images/sulfur-land-loading.webp" width="1672" height="941" fetchpriority="low" decoding="async" alt="Turquoise geothermal pools, red-tipped cacti and layered cliffs in Sulfuric Land" />
+      <div class="loading-shade" aria-hidden="true"></div>
+      <div class="loading-copy">
+        <h2 id="expedition-loading-title">Loading expedition</h2>
+        <div class="loading-status" role="status">
+          <svg class="loading-worm" aria-hidden="true"><use href="#loading-worm"></use></svg>
+          <span>Preparing your world…</span>
+        </div>
+      </div>
+      <span class="loading-credit">SULFURIC LAND</span>
+    </dialog>
     <canvas
       id="world"
       aria-label="Croba Planet first-person exploration. WASD to move, mouse or drag to look, Space to jump or swim up, C or Shift to dive, and E to record a discovery."
@@ -177,6 +221,10 @@
           <p id="main-render-distance-help">Lower distance can improve performance.</p>
         </div>
         <p id="main-menu-status" class="main-menu-status" role="status">Start a new expedition or load a saved journey.</p>
+        <div class="render-distance-setting">
+          <label for="main-arctic-weather">Arctic weather</label>
+          <select id="main-arctic-weather" data-arctic-weather><option value="changing" selected>Changing weather</option><option value="clear">Clear skies</option></select>
+        </div>
         <div class="intro-footnote">
           <span class="tiny-cross">+</span> Your eyes. Your footsteps. A whole
           new world. Play with keyboard or touch. Saves stay on this device.
@@ -308,7 +356,7 @@
           <span><i class="hunter-dot"></i> HUNTERS</span>
         </div>
         <p class="map-tip">The forest reaches the eastern and southern borders.
-          Shell Field lies across the ocean from the forest, along the northern edge: a bright armored shelf descending to 40 m. Its northern yellow arch leads into Sulfuric Land. Jellyfish Spires lies beyond the expanded eastern ocean border: a deep volcanic basin of gray gravel, fractured rock towers and purple lantern jellies.</p>
+          Shell Field lies across the ocean from the forest, along the northern edge: a bright armored shelf descending to 40 m. Its northern yellow arch leads into Sulfuric Land. Jellyfish Spires lies beyond the expanded eastern ocean border: a deep volcanic basin of gray gravel, dense ten-metre rock spikes covered in moss and barnacles, and purple lantern jellies.</p>
       </section>
       <div id="touch-controls" class="touch-controls">
         <div class="dpad">
@@ -713,6 +761,10 @@
         <strong>Blue Kelp Forest</strong> or the southern <strong>Orange Grass Field</strong>
         beneath the Arctic open water. Four-eyed, horned Frost Hounds hunt among the orange grass. Black Void Fish patrol in packs near the deepest blue-ocean floor. Purple lantern jellyfish drift throughout the blue ocean. Keep clear of the giant lanterns’ pale pink trailing stingers.
       </p>
+      <div class="render-distance-setting">
+        <label for="menu-arctic-weather">Arctic weather</label>
+        <select id="menu-arctic-weather" data-arctic-weather><option value="changing" selected>Changing weather</option><option value="clear">Clear skies</option></select>
+      </div>
       <p class="world-guide">
         <strong>Cliff Biome.</strong> The original central islands share the same bare snow and blue ice as the other islands outside the Icy Basin. Their old water gaps remain open. Dive below to enter deep branching cracks in the sandy seabed. <strong>Icy Basin</strong> now extends far north beyond Croba’s former border. The northern basin lies across the water beyond the iceberg northeast of the wreck.
         Explore the massive new plateau, snowy peaks, and valleys. Beaked, four-eyed Tundra Hogwongs graze on the land. Look for its white map highlight, snow-covered ground and frozen white plants. Natural ice walls form winding passages through the basin; the ice centipede stays outside.
@@ -835,11 +887,11 @@
         With sound on, Cold Air plays first in the Arctic, followed by The Bound Arctic.
         The two songs alternate and fade away as you leave the ice.
         Inside the Basin Caves, Cold World takes over and loops until you leave.
-        Arctic weather is checked every two minutes: 20% snowstorm, 25% cloudy and 55% clear. Snowstorms fade in and out over 90 seconds. Weather pauses with the expedition and resumes from saved time. The blue ocean has no snowstorm,
+        Arctic weather starts with clear skies. Choose Changing weather in the menu for two-minute checks: 20% snowstorm, 25% cloudy and 55% clear. Storms fade over 90 seconds and pause with the expedition. The blue ocean has no snowstorm,
         with thin ice fragments drifting on its surface. Icebergs border the Arctic, while
         orange stone cliffs surround the ocean. A yellow-marked arch in Shell Field’s
         northern rock border opens into Sulfuric Land. Follow its shallow ramp to
-        warm mineral hills, basalt ridges, geyser ponds and steaming fumaroles. Four-eyed Sulfur Maw Lizards bask nearby. The biome extends five times its original area, with three adult Crobonic Artic Sulfur Worms, each 100 metres long and 9 metres wide, leaping through its open mineral flats. Their four mouth shields open as they breach. Jumping on this land alerts the worms. Listen for approaching rumbles and dodge sideways when the ground swells. A fatal strike draws you into its mouth before the four shields close and the Tether Drone regrows you. Return through
+        warm mineral hills, basalt ridges, geyser ponds and steaming fumaroles. Follow the western peninsula to Sulfur Arch Canyon: three enormous arches, white mineral shelves, hanging roots and turquoise geothermal pools. Four-eyed Sulfur Maw Lizards bask nearby. The biome extends five times its original area, with three adult Crobonic Artic Sulfur Worms, each 100 metres long and 9 metres wide, leaping through its open mineral flats. Their four mouth shields open as they breach. Jumping on this land alerts the worms. Listen for approaching rumbles and dodge sideways when the ground swells. A fatal strike draws you into its mouth before the four shields close and the Tether Drone regrows you. Return through
         the same arch to reach the ocean. A second salt-crusted opening deeper in
         Shell Field’s northern cliff enters the flooded <strong>Salt Cave</strong>.
         Two looping side halls and a smaller gallery have scorched stone,

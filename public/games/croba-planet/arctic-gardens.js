@@ -2,10 +2,10 @@ import { BLUE_OCEAN_START_X, pointInPolygon } from './terrain.js';
 
 /** Fixed seabed biomes beneath the Arctic. Surface ice retains its cold climate. */
 export const ARCTIC_GARDEN_REGIONS = Object.freeze([
-  { id: 'blue-kelp-forest', name: 'Blue Kelp Forest', color: 0x397eb5,
+  { id: 'blue-kelp-forest', name: 'Blue Kelp Forest', color: 0x397eb5, edgeWidth:240,
     boundary: [[-5650,-4900],[-4200,-5350],[-2500,-5100],[-900,-5400],[650,-4400],
       [820,-2900],[450,-1700],[-650,-1300],[-2300,-1850],[-3700,-1450],[-5350,-2200]] },
-  { id: 'orange-grass-field', name: 'Orange Grass Field', color: 0xc77b3b,
+  { id: 'orange-grass-field', name: 'Orange Grass Field', color: 0xc77b3b, edgeWidth:850,
     boundary: [[-5600,850],[-4200,420],[-2800,700],[-1600,250],[300,650],[850,1950],
       [550,3500],[-400,5100],[-2400,5300],[-4100,4900],[-5600,3700]] },
 ].map(region => Object.freeze({...region, boundary: Object.freeze(region.boundary.map(
@@ -23,7 +23,7 @@ export function getArcticGarden(x, y) {
       const t = Math.max(0, Math.min(1, ((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));
       distance = Math.min(distance, Math.hypot(x-a.x-dx*t, y-a.y-dy*t));
     });
-    const t = Math.min(1, distance/240);
+    const t = Math.min(1, distance/region.edgeWidth);
     return {region, blend: t*t*(3-2*t)};
   }
   return null;
