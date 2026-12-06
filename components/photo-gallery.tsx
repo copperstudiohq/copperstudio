@@ -6,8 +6,6 @@ const crobaPictures = [
   { file: "blue-kelp-forest", title: "Blue Kelp Forest", alt: "Tall blue kelp rises past the orange rock banks of a sandy ravine." },
   { file: "jellyfish-spires", title: "Jellyfish Spires", alt: "Purple lantern jellyfish drift between dark volcanic spires." },
   { file: "salt-cave", title: "Salt Cave", alt: "Warm light falls across mineral terraces and turquoise pools inside a cave." },
-  { file: "glowing-cavern", title: "Glowing Cavern", alt: "Blue light follows the floor of a rocky cavern toward a distant orange glow." },
-  { file: "expedition-briefing", title: "Early Expedition Concept", alt: "A metal walkway leads to a circular hatch lit in amber inside a cavern." },
 ];
 
 export default function PhotoGallery() {
