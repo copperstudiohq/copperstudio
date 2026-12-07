@@ -26,13 +26,13 @@ export const trailers = [
   {
     id: "croba-sulfur-lands",
     title: "Croba Planet",
-    description: "Root-Fig gardens, turquoise springs and the arches of Sulfur Arch Canyon.",
+    description: "Root-Fig gardens, foaming geysers and the turquoise pools of Sulfur Canyon.",
     format: "Game footage · Music",
     duration: "1:00",
     width: 1280,
     height: 720,
-    video: "/trailers/croba-sulfur-lands.mp4?v=cdd133b48d65",
-    poster: "/trailers/croba-sulfur-lands-poster.jpg?v=d289ce50e7d4",
+    video: "/trailers/croba-sulfur-lands.mp4?v=2e8c9269b9b3",
+    poster: "/trailers/croba-sulfur-lands-poster.jpg?v=eee166beb42f",
     game: "/games/croba-planet/",
   },
 ] as const;
