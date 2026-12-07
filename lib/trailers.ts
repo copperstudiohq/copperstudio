@@ -14,13 +14,13 @@ export const trailers = [
   {
     id: "rain-copper",
     title: "Rain & Copper",
-    description: "The island, the Cold Tower library and the worlds beyond the portal.",
+    description: "The island’s lakeside, its ducks and the worlds beyond the portal.",
     format: "Game footage · Human-made music",
     duration: "0:42",
     width: 1280,
     height: 720,
-    video: "/trailers/rain-and-copper-human-music.mp4?v=92f28e39a73a",
-    poster: "/trailers/rain-and-copper-poster.jpg?v=2c718551384d",
+    video: "/trailers/rain-and-copper-human-music.mp4?v=9ecc2056ec93",
+    poster: "/trailers/rain-and-copper-poster.jpg?v=379532cf83d0",
     game: "https://rain-and-copper-island.davidwebstar.chatgpt.site",
   },
   {
